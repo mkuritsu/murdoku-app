@@ -906,10 +906,6 @@ function App() {
         </div>
       </main>
 
-      <div className="screen-hint" aria-hidden="true">
-        <span className="hint-dot" />
-        Click to label · drag from an existing label to erase · hold to place · right-drag to cross
-      </div>
     </div>
   )
 }

@@ -468,33 +468,6 @@
   transform: scale(1.08);
 }
 
-.screen-hint {
-  position: fixed;
-  z-index: 20;
-  right: 15px;
-  bottom: 14px;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  padding: 7px 10px;
-  color: #d9e8dd;
-  background: rgba(20, 42, 43, 0.84);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 6px;
-  font-size: 9px;
-  letter-spacing: 0.01em;
-  pointer-events: none;
-  backdrop-filter: blur(8px);
-}
-
-.hint-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #f6ca6f;
-  box-shadow: 0 0 0 3px rgba(246, 202, 111, 0.16);
-}
-
 @media (max-width: 900px) {
   .side-toolbar {
     width: 200px;
@@ -548,7 +521,4 @@
     font-size: 9px;
   }
 
-  .screen-hint {
-    display: none;
-  }
 }
