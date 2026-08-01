@@ -1361,3 +1361,9 @@
 .game-layout .case-tile.tile-locked {
   cursor: default;
 }
+
+.game-layout .case-tile.area-highlight,
+.game-layout .case-tile.area-highlight:hover,
+.game-layout .case-tile.area-highlight.tile-locked:hover {
+  background: transparent;
+}
