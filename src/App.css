@@ -1376,3 +1376,61 @@
   background: #e0efff;
   border-color: #76aee2;
 }
+
+.object-reference {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  color: #80766b;
+  font-size: 8px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.object-reference img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid rgba(68, 61, 58, 0.28);
+  border-radius: 4px;
+}
+
+.board-object-header {
+  min-height: 0;
+  justify-content: center;
+}
+
+.board-object-reference {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(8px, 1.5vw, 20px);
+  width: 100%;
+}
+
+.board-object-reference img {
+  display: block;
+  width: auto;
+  height: clamp(42px, 8vh, 78px);
+  max-width: 48%;
+  object-fit: contain;
+  border: 1px solid rgba(68, 61, 58, 0.22);
+  border-radius: 5px;
+  box-shadow: 2px 3px 0 rgba(71, 65, 62, 0.1);
+}
+
+.game-layout .board-canvas {
+  width: auto;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  aspect-ratio: 1;
+}
+
+.game-layout .board-image {
+  width: 100%;
+  height: 100%;
+  object-fit: fill;
+}

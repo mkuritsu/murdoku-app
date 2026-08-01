@@ -28,6 +28,8 @@ This repository expects these files:
 
 ```text
 public/boards/<slug>/board.png
+public/boards/<slug>/objects-occupiable.png
+public/boards/<slug>/objects-non-occupiable.png
 public/boards/<slug>/people/<person-id>.png
 src/boards/<slug>.ts
 src/boards/index.ts
@@ -52,6 +54,8 @@ export const redBoard = {
   subtitle: 'Optional subtitle',
   image: '/red-board-preview.png',
   boardImage: '/boards/red-board/board.png',
+  occupiableObjectsImage: '/boards/red-board/objects-occupiable.png',
+  nonOccupiableObjectsImage: '/boards/red-board/objects-non-occupiable.png',
   previewPosition: 'center',
   size: 12,
   dimensions: '12×12',
@@ -120,6 +124,8 @@ The generic gameplay UI places its interactive grid over the entire extracted bo
 
 For a square board, set `size` to the number of rows/columns. If a new source is rectangular, do not silently use the larger dimension; extend `BoardDefinition` and the generic game component to use `rows`/`columns` first, then generate the definition.
 
+If the source has an object legend, crop exactly two combined legend images: one containing all objects that can be occupied and one containing all objects that cannot be occupied. Save them as `objects-occupiable.png` and `objects-non-occupiable.png`. Do not split individual objects. Reference both files from the board definition.
+
 ### 3. Capture note and metadata
 
 If the source contains a `Note` or `Nota`, copy only its note text into the board definition's optional `note` field. The generic gameplay page renders it as a warning bubble above the suspect cards. Also set `difficulty` from the printed source value instead of guessing from the board theme.
@@ -141,7 +147,7 @@ When the source has an ID/name mismatch, use the requested or printed label expl
 Create `src/boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-specific facts in this file:
 
 - title and subtitle;
-- preview and gameplay image paths;
+- preview, gameplay, and object-legend image paths;
 - grid size;
 - people IDs/names;
 - combined suspect-card asset paths;
@@ -165,6 +171,7 @@ Verify manually:
 - `/<slug>` shows the extracted board only, not the complete PDF;
 - the board is large and centered in the gameplay area;
 - any source note appears as a warning bubble above the suspect cards;
+- both object legend images appear in the tools panel;
 - every extracted suspect card selects the expected person;
 - labels, crosses, person placement, undo, and localStorage work;
 - refreshing the new route retains its state;

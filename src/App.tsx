@@ -186,10 +186,8 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [canUndo, setCanUndo] = useState(false)
   const [holdIndex, setHoldIndex] = useState<number | null>(null)
   const [holdProgress, setHoldProgress] = useState(0)
-  const [isDragging, setIsDragging] = useState(false)
-  const [paintingMode, setPaintingMode] = useState<'label' | 'cross' | null>(
-    null,
-  )
+  const [, setIsDragging] = useState(false)
+  const [, setPaintingMode] = useState<'label' | 'cross' | null>(null)
   const isPointerDown = useRef(false)
   const pointerMode = useRef<'label' | 'cross' | null>(null)
   const dragStarted = useRef(false)
@@ -882,29 +880,19 @@ function GameBoard({ game }: { game: BoardDefinition }) {
         onPointerUp={() => finishPainting(null)}
         onPointerCancel={() => finishPainting(null)}
       >
-        <div className="board-stage-header">
-          <div>
-            <span className="stage-kicker">ACTIVE CASE</span>
-            <h2>{game.title}</h2>
-          </div>
-          <div className="stage-status" aria-live="polite">
-            <span
-              className="stage-person-dot"
-              style={{ backgroundColor: activePerson?.color ?? '#7d8981' }}
-            />
-            <strong>{activePerson?.name ?? 'No suspect selected'}</strong>
-            <span>
-              {isDragging
-                ? paintingMode === 'cross'
-                  ? 'Painting crosses…'
-                  : 'Painting labels…'
-                : activePerson
-                  ? placedPeople.has(activePerson.id)
-                    ? 'Placed · hold to move'
-                    : 'Selected'
-                  : 'Select an available suspect'}
-            </span>
-          </div>
+        <div className="board-stage-header board-object-header">
+          {game.occupiableObjectsImage && game.nonOccupiableObjectsImage && (
+            <div className="board-object-reference">
+              <img
+                src={game.occupiableObjectsImage}
+                alt="Objects that can be occupied"
+              />
+              <img
+                src={game.nonOccupiableObjectsImage}
+                alt="Objects that cannot be occupied"
+              />
+            </div>
+          )}
         </div>
 
         <div className="board-canvas-shell">
