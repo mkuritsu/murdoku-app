@@ -6,7 +6,12 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
+import type {
+  ChangeEvent,
+  CSSProperties,
+  MouseEvent,
+  PointerEvent,
+} from 'react'
 import {
   BrowserRouter,
   Link,
@@ -117,6 +122,22 @@ type SavedGame = {
 }
 
 type CheckResult = 'correct' | 'incorrect'
+
+type LocalStorageBackup = {
+  version: 1
+  exportedAt: string
+  storage: Record<string, string>
+}
+
+function isLocalStorageBackup(value: unknown): value is LocalStorageBackup {
+  if (!isRecord(value)) return false
+  if (value.version !== 1 || typeof value.exportedAt !== 'string') return false
+  if (!isRecord(value.storage)) return false
+
+  return Object.values(value.storage).every(
+    (storedValue) => typeof storedValue === 'string',
+  )
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -1226,8 +1247,64 @@ function BoardLibrary() {
     ),
   )
   const [libraryReady, setLibraryReady] = useState(false)
+  const [storageMessage, setStorageMessage] = useState('')
+  const importInputRef = useRef<HTMLInputElement>(null)
   const cardRefs = useRef(new Map<string, HTMLAnchorElement>())
   const cardRects = useRef(new Map<string, DOMRect>())
+
+  function exportLocalStorage() {
+    try {
+      const storage: Record<string, string> = {}
+      for (let index = 0; index < window.localStorage.length; index += 1) {
+        const key = window.localStorage.key(index)
+        if (key === null) continue
+        const value = window.localStorage.getItem(key)
+        if (value !== null) storage[key] = value
+      }
+
+      const backup: LocalStorageBackup = {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        storage,
+      }
+      const blob = new Blob([JSON.stringify(backup, null, 2)], {
+        type: 'application/json',
+      })
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `murdoku-local-storage-${new Date().toISOString().slice(0, 10)}.json`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+      setStorageMessage('Data exported')
+    } catch {
+      setStorageMessage('Could not export data')
+    }
+  }
+
+  async function importLocalStorage(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0]
+    event.target.value = ''
+    if (!file) return
+
+    try {
+      const parsed: unknown = JSON.parse(await file.text())
+      if (!isLocalStorageBackup(parsed)) {
+        setStorageMessage('Invalid backup file')
+        return
+      }
+
+      window.localStorage.clear()
+      Object.entries(parsed.storage).forEach(([key, value]) => {
+        window.localStorage.setItem(key, value)
+      })
+      window.location.reload()
+    } catch {
+      setStorageMessage('Could not import data')
+    }
+  }
 
   useEffect(() => {
     setLibraryReady(true)
@@ -1335,6 +1412,27 @@ function BoardLibrary() {
             </span>
             <span>Show solved cases</span>
           </label>
+          <div className="library-data-actions">
+            <button type="button" onClick={exportLocalStorage}>
+              Export
+            </button>
+            <button
+              type="button"
+              onClick={() => importInputRef.current?.click()}
+            >
+              Import
+            </button>
+            <input
+              ref={importInputRef}
+              type="file"
+              accept="application/json,.json"
+              onChange={importLocalStorage}
+              hidden
+            />
+            {storageMessage && (
+              <span role="status">{storageMessage}</span>
+            )}
+          </div>
         </div>
 
         <section
