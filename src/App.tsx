@@ -25,6 +25,8 @@ type Person = {
   id: string
   name: string
   color: string
+  portrait: string
+  clueImage?: string
 }
 
 const HOLD_DURATION = 1050
@@ -50,6 +52,8 @@ function createPeople(board: BoardDefinition) {
     id: person.id,
     name: person.name,
     color: colors[index % colors.length],
+    portrait: person.portrait,
+    clueImage: person.clueImage,
   }))
 }
 
@@ -78,7 +82,9 @@ function isPerson(value: unknown): value is Person {
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
-    typeof value.color === 'string'
+    typeof value.color === 'string' &&
+    typeof value.portrait === 'string' &&
+    (value.clueImage === undefined || typeof value.clueImage === 'string')
   )
 }
 
@@ -749,141 +755,166 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   }
 
   return (
-    <div className="full-screen-app">
-      <aside className="side-toolbar">
-        <div className="toolbar-brand">
-          <span className="brand-mark" aria-hidden="true">
-            <span />
-            <span />
-            <span />
-            <span />
-          </span>
-          <span>
-            <strong>MURDOKU</strong>
-            <small>{game.subtitle}</small>
-          </span>
+    <div className="game-layout">
+      <aside className="people-panel">
+        <div className="people-panel-header">
+          <Link className="game-back-button" to="/" aria-label="Back to all boards">
+            <span aria-hidden="true">←</span>
+            <span>All boards</span>
+          </Link>
+          <div className="game-wordmark">
+            <span className="brand-mark" aria-hidden="true">
+              <span />
+              <span />
+              <span />
+              <span />
+            </span>
+            <span>
+              <strong>MURDOKU</strong>
+              <small>by Manuel Garand</small>
+            </span>
+          </div>
+          <div className="game-clock" aria-live="polite">
+            {game.dimensions}
+          </div>
         </div>
 
-        <div className="toolbar-center" aria-live="polite">
-          <span className="selected-caption">SELECTED</span>
-          <span
-            className="selected-letter"
-            style={{ backgroundColor: activePerson.color }}
-          >
-            {activePerson.id}
-          </span>
-          <strong>{activePerson.name}</strong>
-          <span className="toolbar-divider" />
-          <span className="toolbar-instruction">
-            {isDragging
-              ? paintingMode === 'cross'
-                ? 'Painting crosses…'
-                : 'Painting labels…'
-              : placedPeople.has(activePerson.id)
-                ? 'Placed · hold a tile to move'
-                : 'Click to label · hold to place person'}
-          </span>
+        <div className="game-title-block">
+          <p>{game.subtitle}</p>
+          <h1>{game.title}</h1>
         </div>
 
-        <div className="toolbar-actions">
-          <span className="board-counts">
-            {placedPeople.size} placed · {placedLabels} labels · {crossedTiles} crossed
-          </span>
-          <button
-            type="button"
-            className="undo-button"
-            onClick={undoLastAction}
-            disabled={!canUndo}
-            aria-label="Undo last action"
-          >
-            <span aria-hidden="true">↶</span>
-            Undo
-          </button>
-          <button type="button" className="clear-button" onClick={clearBoard}>
-            Clear marks
-          </button>
+        <div className="suspects-heading">
+          <h2>Suspects</h2>
+          <p>Click to select · hold a tile to place</p>
+        </div>
+
+        <div className="suspect-list" aria-label="Select a suspect">
+          {people.map((person) => {
+            const isActive = person.id === activePersonId
+            const isPlaced = placedPeople.has(person.id)
+
+            return (
+              <button
+                type="button"
+                className={`suspect-card ${isActive ? 'active' : ''} ${isPlaced ? 'placed' : ''}`.trim()}
+                style={{ '--person-color': person.color } as CSSProperties}
+                key={person.id}
+                onClick={() => setActivePersonId(person.id)}
+                aria-pressed={isActive}
+                aria-label={`Select ${person.name}, label ${person.id}`}
+              >
+                <span className="suspect-portrait">
+                  <img src={person.portrait} alt="" draggable="false" />
+                  <span
+                    className="suspect-letter"
+                    style={{ backgroundColor: person.color }}
+                    aria-hidden="true"
+                  >
+                    {isPlaced ? '✓' : person.id}
+                  </span>
+                  {isPlaced && <span className="placed-wash" aria-hidden="true" />}
+                </span>
+                {person.clueImage ? (
+                  <img className="suspect-clue" src={person.clueImage} alt="" />
+                ) : (
+                  <span className="suspect-name">{person.name}</span>
+                )}
+              </button>
+            )
+          })}
         </div>
       </aside>
 
-      <Link className="game-back-button" to="/">
-        <span aria-hidden="true">←</span>
-        <span>All boards</span>
-      </Link>
-
       <main
-        className="case-viewport"
+        className="game-board-stage"
         onPointerUp={() => finishPainting(null)}
         onPointerCancel={() => finishPainting(null)}
       >
-        <div className="case-canvas">
-          <img
-            className="case-sheet-image"
-            src={game.image}
-            alt={`${game.title} game board and suspect list`}
-            draggable="false"
-          />
-
-          <div className="people-select-layer" aria-label="Select a person">
-            {people.map((person, index) => {
-              const hitArea = game.hitAreas[index]
-              const isActive = person.id === activePersonId
-              const isPlaced = placedPeople.has(person.id)
-              const hitClassName = [
-                'person-hit',
-                isActive ? 'active' : '',
-                isPlaced ? 'placed' : '',
-              ]
-                .filter(Boolean)
-                .join(' ')
-
-              return (
-                <button
-                  type="button"
-                  className={hitClassName}
-                  key={person.id}
-                  style={
-                    {
-                      ...hitArea,
-                      '--person-color': person.color,
-                      borderColor: isActive ? person.color : undefined,
-                    } as CSSProperties
-                  }
-                  onClick={() => setActivePersonId(person.id)}
-                  aria-label={`Select ${person.name}, label ${person.id}`}
-                  aria-pressed={isActive}
-                  title={`Select ${person.name} (${person.id})`}
-                >
-                  {isActive && (
-                    <span
-                      className="person-hit-badge"
-                      style={{ backgroundColor: person.color }}
-                      aria-hidden="true"
-                    >
-                      {isPlaced ? '✓' : person.id}
-                    </span>
-                  )}
-                </button>
-              )
-            })}
+        <div className="board-stage-header">
+          <div>
+            <span className="stage-kicker">ACTIVE CASE</span>
+            <h2>{game.title}</h2>
           </div>
+          <div className="stage-status" aria-live="polite">
+            <span
+              className="stage-person-dot"
+              style={{ backgroundColor: activePerson.color }}
+            />
+            <strong>{activePerson.name}</strong>
+            <span>
+              {isDragging
+                ? paintingMode === 'cross'
+                  ? 'Painting crosses…'
+                  : 'Painting labels…'
+                : placedPeople.has(activePerson.id)
+                  ? 'Placed · hold to move'
+                  : 'Selected'}
+            </span>
+          </div>
+        </div>
 
-          <div
-            className="case-board-overlay"
-            style={{
-              ...game.boardArea,
-              gridTemplateColumns: `repeat(${game.size}, 1fr)`,
-              gridTemplateRows: `repeat(${game.size}, 1fr)`,
-            }}
-            aria-label={`Interactive ${game.title} game board`}
-            onPointerUp={() => finishPainting(null)}
-            onPointerCancel={() => finishPainting(null)}
-            onPointerLeave={() => finishPainting(null)}
-          >
-            {renderTiles()}
+        <div className="board-canvas-shell">
+          <div className="board-canvas">
+            <img
+              className="board-image"
+              src={game.boardImage}
+              alt={`${game.title} interactive board`}
+              draggable="false"
+            />
+            <div
+              className="case-board-overlay"
+              style={{
+                top: '0',
+                left: '0',
+                width: '100%',
+                height: '100%',
+                aspectRatio: 'auto',
+                gridTemplateColumns: `repeat(${game.size}, 1fr)`,
+                gridTemplateRows: `repeat(${game.size}, 1fr)`,
+              }}
+              aria-label={`Interactive ${game.title} game board`}
+              onPointerUp={() => finishPainting(null)}
+              onPointerCancel={() => finishPainting(null)}
+              onPointerLeave={() => finishPainting(null)}
+            >
+              {renderTiles()}
+            </div>
           </div>
         </div>
       </main>
 
+      <aside className="game-tools" aria-label="Game tools">
+        <p className="tools-label">Tools</p>
+        <button
+          type="button"
+          className="tool-button clear-tool"
+          onClick={clearBoard}
+          title="Clear all marks"
+        >
+          <span aria-hidden="true">×</span>
+          <small>Clear all</small>
+        </button>
+        <button
+          type="button"
+          className="tool-button"
+          onClick={undoLastAction}
+          disabled={!canUndo}
+          title="Undo last action"
+        >
+          <span aria-hidden="true">↶</span>
+          <small>Undo</small>
+        </button>
+        <div className="tools-spacer" />
+        <div className="tools-stats" aria-live="polite">
+          <strong>{placedPeople.size}</strong>
+          <span>placed</span>
+          <strong>{placedLabels}</strong>
+          <span>labels</span>
+          <strong>{crossedTiles}</strong>
+          <span>crossed</span>
+        </div>
+      </aside>
     </div>
   )
 }
