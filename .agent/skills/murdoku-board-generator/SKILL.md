@@ -16,6 +16,7 @@ Accept a local source path, usually a PDF or PNG/JPEG, plus any metadata the use
 - display title and subtitle;
 - grid dimensions;
 - printed difficulty;
+- optional Note/Nota text;
 - people names and their label IDs;
 - optional theme, status, and solved state.
 
@@ -56,6 +57,7 @@ export const redBoard = {
   dimensions: '12×12',
   suspects: people.length,
   difficulty: 'DIFÍCIL',
+  note: 'O lago pode ser ocupado.',
   status: 'DIFÍCIL',
   theme: 'green',
   storageKey: 'murdoku-grid-game-state-v1-red-board',
@@ -100,7 +102,7 @@ mkdir -p /tmp/murdoku-board
 pdftoppm -png -r 160 -singlefile "$INPUT" /tmp/murdoku-board/source
 ```
 
-For an image source, record its dimensions with `file` or Pillow. Use the image-reading tool to inspect the rendered source. Text extraction helps identify names, clue text, and printed difficulty, but visual inspection is authoritative for crop coordinates.
+For an image source, record its dimensions with `file` or Pillow. Use the image-reading tool to inspect the rendered source. Text extraction helps identify names, clue text, printed difficulty, and any `Note`/`Nota` text, but visual inspection is authoritative for crop coordinates.
 
 Do not add `/tmp` artifacts to the repository.
 
@@ -118,7 +120,11 @@ The generic gameplay UI places its interactive grid over the entire extracted bo
 
 For a square board, set `size` to the number of rows/columns. If a new source is rectangular, do not silently use the larger dimension; extend `BoardDefinition` and the generic game component to use `rows`/`columns` first, then generate the definition.
 
-### 3. Extract combined people cards
+### 3. Capture note and metadata
+
+If the source contains a `Note` or `Nota`, copy only its note text into the board definition's optional `note` field. The generic gameplay page renders it as a warning bubble above the suspect cards. Also set `difficulty` from the printed source value instead of guessing from the board theme.
+
+### 4. Extract combined people cards
 
 For each suspect/person, crop one combined image containing the portrait card, printed name, and clue bubble into:
 
@@ -130,7 +136,7 @@ Do not create separate portrait and clue assets. The gameplay UI uses this one i
 
 When the source has an ID/name mismatch, use the requested or printed label explicitly. For example, Verônica can have `id: 'V'` even when she is the last item in the list.
 
-### 4. Generate the board TypeScript file
+### 5. Generate the board TypeScript file
 
 Create `src/boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-specific facts in this file:
 
@@ -139,12 +145,12 @@ Create `src/boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-s
 - grid size;
 - people IDs/names;
 - combined suspect-card asset paths;
-- difficulty and theme/status metadata;
+- difficulty, optional note, and theme/status metadata;
 - unique storage key.
 
 Do not add board-specific conditionals, portrait paths, names, crop coordinates, or PDF references to `src/App.tsx`.
 
-### 5. Register and verify
+### 6. Register and verify
 
 Update `src/boards/index.ts`, then run:
 
@@ -158,6 +164,7 @@ Verify manually:
 - `/` contains the new board card;
 - `/<slug>` shows the extracted board only, not the complete PDF;
 - the board is large and centered in the gameplay area;
+- any source note appears as a warning bubble above the suspect cards;
 - every extracted suspect card selects the expected person;
 - labels, crosses, person placement, undo, and localStorage work;
 - refreshing the new route retains its state;

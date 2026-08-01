@@ -813,6 +813,16 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           <h1>{game.title}</h1>
         </div>
 
+        {game.note && (
+          <div className="board-note" role="note">
+            <span className="board-note-icon" aria-hidden="true">!</span>
+            <span>
+              <strong>Nota</strong>
+              {game.note}
+            </span>
+          </div>
+        )}
+
         <div className="suspects-heading">
           <h2>Suspects</h2>
           <p>Click to select · hold a tile to place · placed suspects lock</p>
@@ -961,6 +971,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 }
 
 function BoardLibrary() {
+  const [showSolved, setShowSolved] = useState(true)
   const [completedBoards] = useState(() =>
     new Set(
       boardDefinitions
@@ -1006,8 +1017,27 @@ function BoardLibrary() {
           </p>
         </section>
 
+        <div className="board-library-toolbar">
+          <span>
+            {showSolved ? 'All case files' : 'Active case files'}
+          </span>
+          <label className="solved-filter">
+            <input
+              type="checkbox"
+              checked={showSolved}
+              onChange={(event) => setShowSolved(event.target.checked)}
+            />
+            <span className="filter-toggle" aria-hidden="true">
+              <span />
+            </span>
+            <span>Show solved cases</span>
+          </label>
+        </div>
+
         <section className="board-library" aria-label="Game boards">
-          {boardDefinitions.map((game) => {
+          {boardDefinitions
+            .filter((game) => showSolved || !completedBoards.has(game.slug))
+            .map((game) => {
             const isSolved = completedBoards.has(game.slug) || game.solved === true
 
             return (
@@ -1054,6 +1084,12 @@ function BoardLibrary() {
             </Link>
           )
           })}
+          {!showSolved &&
+            boardDefinitions.every((game) => completedBoards.has(game.slug)) && (
+              <div className="empty-board-library">
+                All available cases are solved.
+              </div>
+            )}
         </section>
       </main>
 
