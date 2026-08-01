@@ -8,6 +8,9 @@ import {
   Routes,
   useParams,
 } from 'react-router-dom'
+import { boardDefinitions } from './boards'
+import type { BoardDefinition } from './boards/types'
+import { COLOR_POOL } from './game/colors'
 import './App.css'
 
 type Cell = {
@@ -24,131 +27,9 @@ type Person = {
   color: string
 }
 
-type HitArea = {
-  left: string
-  top: string
-  width: string
-  height: string
-}
-
-type GameBoardDefinition = {
-  slug: string
-  title: string
-  subtitle: string
-  image: string
-  previewPosition: string
-  dimensions: string
-  suspects: number
-  status: string
-  theme: 'green' | 'blue' | 'gold'
-  solved?: boolean
-  storageKey: string
-}
-
-const BOARD_SIZE = 12
 const HOLD_DURATION = 1050
 const HOLD_CIRCLE_DELAY = 200
-const STORAGE_KEY = 'murdoku-grid-game-state-v1'
-const PDF_PEOPLE_NAMES = [
-  'Ana',
-  'Bruna',
-  'Caio',
-  'Daniela',
-  'Eduarda',
-  'Filipe',
-  'Guilherme',
-  'Harlow',
-  'Inês',
-  'Joss',
-  'Karina',
-  'Verônica',
-]
-
-const COLOR_POOL = [
-  '#e4584f',
-  '#2b78c5',
-  '#168c78',
-  '#a04f9f',
-  '#d49125',
-  '#db6592',
-  '#5b8c58',
-  '#6d62bc',
-  '#c8652c',
-  '#20869a',
-  '#b34b64',
-  '#536578',
-]
-
-// These hit areas sit over the portrait cards in the supplied PDF image.
-const PDF_PEOPLE_HIT_AREAS: HitArea[] = [
-  { left: '2.1%', top: '23.2%', width: '9.4%', height: '14.0%' },
-  { left: '14.6%', top: '24.5%', width: '9.2%', height: '13.6%' },
-  { left: '27.6%', top: '23.1%', width: '9.2%', height: '13.7%' },
-  { left: '40.1%', top: '26.0%', width: '9.4%', height: '14.0%' },
-  { left: '2.0%', top: '45.6%', width: '9.5%', height: '13.8%' },
-  { left: '14.7%', top: '47.8%', width: '9.0%', height: '13.5%' },
-  { left: '27.6%', top: '44.1%', width: '9.3%', height: '13.8%' },
-  { left: '40.3%', top: '46.9%', width: '9.3%', height: '13.8%' },
-  { left: '1.9%', top: '67.2%', width: '9.5%', height: '13.9%' },
-  { left: '14.7%', top: '69.8%', width: '9.0%', height: '13.6%' },
-  { left: '27.6%', top: '65.8%', width: '9.3%', height: '13.7%' },
-  { left: '40.4%', top: '69.4%', width: '9.3%', height: '13.7%' },
-]
-
-const BOARD_GAMES: GameBoardDefinition[] = [
-  {
-    slug: 'green-board',
-    title: 'O Jardim Botânico',
-    subtitle: 'The Botanical Garden',
-    image: '/botanical-garden-board.png',
-    previewPosition: '72% center',
-    dimensions: '12×12',
-    suspects: 12,
-    status: 'ESPECIALISTA',
-    theme: 'green',
-    storageKey: STORAGE_KEY,
-  },
-  {
-    slug: 'main-street',
-    title: 'Rua Principal',
-    subtitle: 'Main Street',
-    image: '/botanical-garden-board.png',
-    previewPosition: '58% center',
-    dimensions: '12×12',
-    suspects: 12,
-    status: 'ESPECIALISTA',
-    theme: 'blue',
-    storageKey: `${STORAGE_KEY}-main-street`,
-  },
-  {
-    slug: 'zoo-board',
-    title: 'O zoológico',
-    subtitle: 'The Zoo',
-    image: '/botanical-garden-board.png',
-    previewPosition: '90% center',
-    dimensions: '12×12',
-    suspects: 12,
-    status: 'ESPECIALISTA',
-    theme: 'gold',
-    solved: true,
-    storageKey: `${STORAGE_KEY}-zoo-board`,
-  },
-]
-
-function personId(index: number) {
-  let number = index + 1
-  let id = ''
-
-  while (number > 0) {
-    const remainder = (number - 1) % 26
-    id = String.fromCharCode(65 + remainder) + id
-    number = Math.floor((number - 1) / 26)
-  }
-
-  return id
-}
-
-function shuffle<T>(items: T[]) {
+function shuffle<T>(items: readonly T[]) {
   const shuffled = [...items]
 
   for (let index = shuffled.length - 1; index > 0; index -= 1) {
@@ -162,18 +43,18 @@ function shuffle<T>(items: T[]) {
   return shuffled
 }
 
-function createPeople() {
+function createPeople(board: BoardDefinition) {
   const colors = shuffle(COLOR_POOL)
 
-  return PDF_PEOPLE_NAMES.map((name, index) => ({
-    id: index === PDF_PEOPLE_NAMES.length - 1 ? 'V' : personId(index),
-    name,
-    color: colors[index],
+  return board.people.map((person, index) => ({
+    id: person.id,
+    name: person.name,
+    color: colors[index % colors.length],
   }))
 }
 
-function createBoard() {
-  return Array.from({ length: BOARD_SIZE * BOARD_SIZE }, () => ({
+function createBoard(size: number) {
+  return Array.from({ length: size * size }, () => ({
     labels: [],
     crossed: false,
     manualCrossed: false,
@@ -214,7 +95,7 @@ function isCell(value: unknown): value is Cell {
   )
 }
 
-function readSavedGame(storageKey: string) {
+function readSavedGame(storageKey: string, boardSize: number) {
   try {
     const saved = window.localStorage.getItem(storageKey)
     if (saved === null) return null
@@ -226,7 +107,7 @@ function readSavedGame(storageKey: string) {
     }
     if (
       !Array.isArray(parsed.board) ||
-      parsed.board.length !== BOARD_SIZE * BOARD_SIZE ||
+      parsed.board.length !== boardSize * boardSize ||
       !parsed.board.every(isCell)
     ) {
       return null
@@ -246,19 +127,19 @@ function readSavedGame(storageKey: string) {
   }
 }
 
-function GameBoard({ game }: { game: GameBoardDefinition }) {
+function GameBoard({ game }: { game: BoardDefinition }) {
   const [savedGame] = useState<SavedGame | null>(() =>
-    readSavedGame(game.storageKey),
+    readSavedGame(game.storageKey, game.size),
   )
   const [people] = useState<Person[]>(
-    () => savedGame?.people ?? createPeople(),
+    () => savedGame?.people ?? createPeople(game),
   )
   const [activePersonId, setActivePersonId] = useState(
     () => savedGame?.activePersonId ?? 'A',
   )
   const boardRef = useRef<Cell[]>([])
   const [board, setBoard] = useState<Cell[]>(() => {
-    const initialBoard = savedGame?.board ?? createBoard()
+    const initialBoard = savedGame?.board ?? createBoard(game.size)
     boardRef.current = initialBoard
     return initialBoard
   })
@@ -539,13 +420,13 @@ function GameBoard({ game }: { game: GameBoardDefinition }) {
   function placePerson(index: number) {
     if (!activePerson || boardRef.current[index]?.crossed) return
 
-    const targetRow = Math.floor(index / BOARD_SIZE)
-    const targetColumn = index % BOARD_SIZE
+    const targetRow = Math.floor(index / game.size)
+    const targetColumn = index % game.size
 
     updateBoard((currentBoard) =>
       currentBoard.map((cell, cellIndex) => {
-        const row = Math.floor(cellIndex / BOARD_SIZE)
-        const column = cellIndex % BOARD_SIZE
+        const row = Math.floor(cellIndex / game.size)
+        const column = cellIndex % game.size
         const isTarget = cellIndex === index
         const isSameLine = row === targetRow || column === targetColumn
         const isOldPosition = cell.personId === activePerson.id
@@ -757,13 +638,13 @@ function GameBoard({ game }: { game: GameBoardDefinition }) {
   }
 
   function clearBoard() {
-    updateBoard(() => createBoard())
+    updateBoard(() => createBoard(game.size))
   }
 
   function renderTiles() {
     return board.map((cell, index) => {
-      const row = Math.floor(index / BOARD_SIZE) + 1
-      const column = (index % BOARD_SIZE) + 1
+      const row = Math.floor(index / game.size) + 1
+      const column = (index % game.size) + 1
       const labels = people.filter((person) =>
         cell.labels.includes(person.id),
       )
@@ -879,7 +760,7 @@ function GameBoard({ game }: { game: GameBoardDefinition }) {
           </span>
           <span>
             <strong>MURDOKU</strong>
-            <small>{game.title}</small>
+            <small>{game.subtitle}</small>
           </span>
         </div>
 
@@ -944,7 +825,7 @@ function GameBoard({ game }: { game: GameBoardDefinition }) {
 
           <div className="people-select-layer" aria-label="Select a person">
             {people.map((person, index) => {
-              const hitArea = PDF_PEOPLE_HIT_AREAS[index]
+              const hitArea = game.hitAreas[index]
               const isActive = person.id === activePersonId
               const isPlaced = placedPeople.has(person.id)
               const hitClassName = [
@@ -989,8 +870,8 @@ function GameBoard({ game }: { game: GameBoardDefinition }) {
           <div
             className="case-board-overlay"
             style={{
-              gridTemplateColumns: `repeat(${BOARD_SIZE}, 1fr)`,
-              gridTemplateRows: `repeat(${BOARD_SIZE}, 1fr)`,
+              gridTemplateColumns: `repeat(${game.size}, 1fr)`,
+              gridTemplateRows: `repeat(${game.size}, 1fr)`,
             }}
             aria-label={`Interactive ${game.title} game board`}
             onPointerUp={() => finishPainting(null)}
@@ -1045,7 +926,7 @@ function BoardLibrary() {
         </section>
 
         <section className="board-library" aria-label="Game boards">
-          {BOARD_GAMES.map((game) => (
+          {boardDefinitions.map((game) => (
             <Link
               className={`board-card board-card-${game.theme}`}
               to={`/${game.slug}`}
@@ -1101,7 +982,7 @@ function BoardLibrary() {
 
 function BoardRoute() {
   const { boardSlug } = useParams()
-  const game = BOARD_GAMES.find((board) => board.slug === boardSlug)
+  const game = boardDefinitions.find((board) => board.slug === boardSlug)
 
   if (!game) return <Navigate to="/" replace />
   return <GameBoard key={game.slug} game={game} />
