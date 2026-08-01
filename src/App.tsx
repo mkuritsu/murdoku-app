@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 import {
   BrowserRouter,
@@ -80,6 +87,17 @@ function boardCellCount(board: BoardDefinition) {
   return boardRows(board) * boardColumns(board)
 }
 
+function formatTimer(elapsedMs: number) {
+  const totalSeconds = Math.max(0, Math.floor(elapsedMs / 1000))
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+    : `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`
+}
+
 function createBoard(rows: number, columns = rows) {
   return Array.from({ length: rows * columns }, () => ({
     labels: [],
@@ -95,6 +113,7 @@ type SavedGame = {
   activePersonId: string | null
   board: Cell[]
   solved: boolean
+  elapsedMs: number
 }
 
 type CheckResult = 'correct' | 'incorrect'
@@ -161,6 +180,12 @@ function readSavedGame(storageKey: string, boardCellCount: number) {
         cell.personId === null ? [] : [cell.personId],
       ),
     )
+    const elapsedMs =
+      typeof parsed.elapsedMs === 'number' &&
+      Number.isFinite(parsed.elapsedMs) &&
+      parsed.elapsedMs >= 0
+        ? parsed.elapsedMs
+        : 0
 
     return {
       people: parsed.people,
@@ -171,6 +196,7 @@ function readSavedGame(storageKey: string, boardCellCount: number) {
           : parsed.activePersonId,
       board: parsed.board,
       solved: parsed.solved === true,
+      elapsedMs,
     } satisfies SavedGame
   } catch {
     return null
@@ -190,7 +216,11 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [solved, setSolved] = useState(
     () => savedGame?.solved ?? game.solved === true,
   )
+  const initialElapsedMs = savedGame?.elapsedMs ?? 0
+  const [elapsedMs, setElapsedMs] = useState(initialElapsedMs)
   const [checkResult, setCheckResult] = useState<CheckResult | null>(null)
+  const timerElapsedRef = useRef(initialElapsedMs)
+  const timerStartedAtRef = useRef<number | null>(null)
   const boardRef = useRef<Cell[]>([])
   const [board, setBoard] = useState<Cell[]>(() => {
     const initialBoard =
@@ -198,6 +228,8 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     boardRef.current = initialBoard
     return initialBoard
   })
+  const latestGameRef = useRef({ people, activePersonId, board, solved })
+  latestGameRef.current = { people, activePersonId, board, solved }
   const historyRef = useRef<Cell[][]>([])
   const [canUndo, setCanUndo] = useState(false)
   const [holdIndex, setHoldIndex] = useState<number | null>(null)
@@ -239,9 +271,88 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       ),
     [board],
   )
+  const persistSavedGame = useCallback(
+    (duration = timerElapsedRef.current) => {
+      try {
+        window.localStorage.setItem(
+          game.storageKey,
+          JSON.stringify({
+            ...latestGameRef.current,
+            elapsedMs: duration,
+          } satisfies SavedGame),
+        )
+      } catch {
+        // Local storage can be unavailable or full; the in-memory board still works.
+      }
+    },
+    [game.storageKey],
+  )
+
+  const startTimer = useCallback(() => {
+    if (
+      latestGameRef.current.solved ||
+      document.visibilityState !== 'visible' ||
+      timerStartedAtRef.current !== null
+    ) {
+      return
+    }
+
+    timerStartedAtRef.current = Date.now()
+  }, [])
+
+  const updateTimer = useCallback((now = Date.now()) => {
+    const startedAt = timerStartedAtRef.current
+    if (startedAt === null) return timerElapsedRef.current
+
+    timerElapsedRef.current += Math.max(0, now - startedAt)
+    timerStartedAtRef.current = now
+    setElapsedMs(timerElapsedRef.current)
+    return timerElapsedRef.current
+  }, [])
+
+  const pauseTimer = useCallback(() => {
+    if (timerStartedAtRef.current === null) return timerElapsedRef.current
+    const elapsed = updateTimer()
+    timerStartedAtRef.current = null
+    return elapsed
+  }, [updateTimer])
+
   useEffect(() => {
     setCheckResult(null)
   }, [board])
+
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        startTimer()
+      } else {
+        pauseTimer()
+        persistSavedGame()
+      }
+    }
+
+    const handlePageHide = () => {
+      pauseTimer()
+      persistSavedGame()
+    }
+
+    startTimer()
+    const interval = window.setInterval(() => {
+      if (timerStartedAtRef.current !== null) {
+        updateTimer()
+      }
+    }, 1000)
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    window.addEventListener('pagehide', handlePageHide)
+
+    return () => {
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', handleVisibilityChange)
+      window.removeEventListener('pagehide', handlePageHide)
+      pauseTimer()
+      persistSavedGame()
+    }
+  }, [pauseTimer, persistSavedGame, startTimer, updateTimer])
 
   useEffect(() => {
     if (checkResult === null) return
@@ -257,12 +368,18 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     try {
       window.localStorage.setItem(
         game.storageKey,
-        JSON.stringify({ people, activePersonId, board, solved } satisfies SavedGame),
+        JSON.stringify({
+          people,
+          activePersonId,
+          board,
+          solved,
+          elapsedMs,
+        } satisfies SavedGame),
       )
     } catch {
       // Local storage can be unavailable or full; the in-memory board still works.
     }
-  }, [game.storageKey, people, activePersonId, board, solved])
+  }, [game.storageKey, people, activePersonId, board, solved, elapsedMs])
 
   function clearLongPressTimer() {
     if (longPressTimer.current !== null) {
@@ -711,7 +828,23 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   }
 
   function toggleSolved() {
-    setSolved((currentSolved) => !currentSolved)
+    if (solved) {
+      latestGameRef.current.solved = false
+      setSolved(false)
+      startTimer()
+    } else {
+      pauseTimer()
+      latestGameRef.current.solved = true
+      setSolved(true)
+    }
+  }
+
+  function resetTimer() {
+    pauseTimer()
+    timerElapsedRef.current = 0
+    setElapsedMs(0)
+    if (!solved) startTimer()
+    persistSavedGame(0)
   }
 
   function checkSolution() {
@@ -725,7 +858,11 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     const isCorrect = people.every(
       (person) => positions.get(person.id) === game.solution?.[person.id],
     )
-    if (isCorrect) setSolved(true)
+    if (isCorrect) {
+      pauseTimer()
+      latestGameRef.current.solved = true
+      setSolved(true)
+    }
     setCheckResult(isCorrect ? 'correct' : 'incorrect')
   }
 
@@ -977,6 +1114,19 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 
       <aside className="game-tools" aria-label="Game tools">
         <p className="tools-label">Tools</p>
+        <div className="game-timer" aria-live="polite">
+          <span>Time</span>
+          <strong>{formatTimer(elapsedMs)}</strong>
+        </div>
+        <button
+          type="button"
+          className="tool-button timer-reset-tool"
+          onClick={resetTimer}
+          title="Reset timer"
+        >
+          <span aria-hidden="true">↻</span>
+          <small>Reset time</small>
+        </button>
         <button
           type="button"
           className="tool-button clear-tool"
@@ -1048,10 +1198,16 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 function BoardLibrary() {
   const [showSolved, setShowSolved] = useState(true)
   const [completedBoards] = useState(() =>
-    new Set(
-      boardDefinitions
-        .filter((board) => readSavedGame(board.storageKey, boardCellCount(board))?.solved)
-        .map((board) => board.slug),
+    new Map(
+      boardDefinitions.flatMap((board) => {
+        const savedGame = readSavedGame(
+          board.storageKey,
+          boardCellCount(board),
+        )
+        return savedGame?.solved
+          ? [[board.slug, savedGame] as const]
+          : []
+      }),
     ),
   )
   const [libraryReady, setLibraryReady] = useState(false)
@@ -1171,7 +1327,8 @@ function BoardLibrary() {
           aria-label="Game boards"
         >
           {boardDefinitions.map((game, index) => {
-            const isSolved = completedBoards.has(game.slug) || game.solved === true
+            const savedGame = completedBoards.get(game.slug)
+            const isSolved = savedGame !== undefined || game.solved === true
             const isFilteredOut = !showSolved && isSolved
 
             return (
@@ -1227,7 +1384,10 @@ function BoardLibrary() {
                   <span>{game.suspects} suspects</span>
                 </div>
                 {isSolved ? (
-                  <span className="solved-time">✓ SOLVED</span>
+                  <span className="solved-time">
+                    ✓ SOLVED
+                    {savedGame && ` · ${formatTimer(savedGame.elapsedMs)}`}
+                  </span>
                 ) : (
                   <span className="card-open">OPEN CASE</span>
                 )}
@@ -1236,7 +1396,9 @@ function BoardLibrary() {
           )
           })}
           {!showSolved &&
-            boardDefinitions.every((game) => completedBoards.has(game.slug)) && (
+            boardDefinitions.every(
+              (game) => completedBoards.has(game.slug) || game.solved === true,
+            ) && (
               <div className="empty-board-library">
                 All available cases are solved.
               </div>

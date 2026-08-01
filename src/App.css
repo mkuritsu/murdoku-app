@@ -1590,3 +1590,34 @@
 .board-card.is-filtered-out {
   display: none;
 }
+
+.game-timer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 5px 2px 7px;
+  color: #82776e;
+  border-top: 1px solid rgba(68, 61, 58, 0.14);
+  border-bottom: 1px solid rgba(68, 61, 58, 0.14);
+  text-align: center;
+}
+
+.game-timer span {
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.game-timer strong {
+  color: #3e3933;
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.timer-reset-tool {
+  color: #655b53;
+}
