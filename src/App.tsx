@@ -257,6 +257,8 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [holdProgress, setHoldProgress] = useState(0)
   const [, setIsDragging] = useState(false)
   const [, setPaintingMode] = useState<'label' | 'cross' | null>(null)
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+  const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
   const isPointerDown = useRef(false)
   const pointerMode = useRef<'label' | 'cross' | null>(null)
   const dragStarted = useRef(false)
@@ -734,7 +736,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     )
   }
 
-  function startPainting(event: PointerEvent<HTMLButtonElement>, index: number) {
+  function startPainting(event: PointerEvent<HTMLCanvasElement>, index: number) {
     if (event.button !== 0 && event.button !== 2) return
     if (event.button === 0 && !activePerson) return
 
@@ -842,12 +844,55 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     setPaintingMode(null)
   }
 
-  function handleTileClick(event: MouseEvent<HTMLButtonElement>, index: number) {
-    // Pointer interactions are completed in pointer-up; detail 0 is keyboard activation.
-    if (event.detail === 0) toggleCellLabel(index)
+  function getCanvasTileIndex(event: PointerEvent<HTMLCanvasElement>) {
+    const rect = event.currentTarget.getBoundingClientRect()
+    const columns = boardColumns(game)
+    const rows = boardRows(game)
+    const column = Math.floor(((event.clientX - rect.left) / rect.width) * columns)
+    const row = Math.floor(((event.clientY - rect.top) / rect.height) * rows)
+
+    if (column < 0 || column >= columns || row < 0 || row >= rows) {
+      return null
+    }
+
+    return row * columns + column
   }
 
-  function handleCellContextMenu(event: MouseEvent<HTMLButtonElement>) {
+  function handleCanvasPointerDown(event: PointerEvent<HTMLCanvasElement>) {
+    const index = getCanvasTileIndex(event)
+    if (index === null) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    startPainting(event, index)
+  }
+
+  function handleCanvasPointerMove(event: PointerEvent<HTMLCanvasElement>) {
+    const index = getCanvasTileIndex(event)
+    setHoveredIndex(index)
+    if (index !== null) paintTile(index)
+  }
+
+  function handleCanvasPointerUp(event: PointerEvent<HTMLCanvasElement>) {
+    const index = getCanvasTileIndex(event)
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    finishPainting(index)
+  }
+
+  function handleCanvasPointerCancel(event: PointerEvent<HTMLCanvasElement>) {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId)
+    }
+    setHoveredIndex(null)
+    finishPainting(null)
+  }
+
+  function handleCanvasPointerLeave() {
+    setHoveredIndex(null)
+    finishPainting(null)
+  }
+
+  function handleCanvasContextMenu(event: MouseEvent<HTMLCanvasElement>) {
     event.preventDefault()
   }
 
@@ -902,115 +947,236 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     setCheckResult(isCorrect ? 'correct' : 'incorrect')
   }
 
-  function renderTiles() {
-    return board.map((cell, index) => {
-      const columns = boardColumns(game)
-      const row = Math.floor(index / columns) + 1
-      const column = (index % columns) + 1
-      const labels = people.filter((person) =>
-        cell.labels.includes(person.id),
-      )
-      const placedPerson = people.find(
-        (person) => person.id === cell.personId,
-      )
-      const highlightColor = activePerson?.color ?? '#7d8981'
-      const stateClass = cell.personId !== null
-        ? 'tile-occupied'
-        : cell.crossed
-          ? 'tile-crossed'
-          : cell.labels.length > 0
-            ? 'tile-filled'
-            : ''
-      const selectedClass =
-        activePerson !== undefined &&
-        (cell.labels.includes(activePerson.id) ||
-          cell.personId === activePerson.id)
-          ? 'has-selected-label'
-          : ''
-      const lockedClass =
-        cell.lockedByPerson.length > 0 ? 'tile-locked' : ''
-      const densityClass =
-        labels.length >= 10
-          ? 'labels-10-plus'
-          : labels.length >= 5
-            ? 'labels-5-plus'
-            : ''
+  useLayoutEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
 
-      return (
-        <button
-          type="button"
-          className={`case-tile ${stateClass} ${selectedClass} ${lockedClass}`.trim()}
-          style={{
-            '--highlight-color': highlightColor,
-          } as CSSProperties}
-          key={index}
-          onPointerDown={(event) => startPainting(event, index)}
-          onPointerEnter={() => paintTile(index)}
-          onPointerUp={() => finishPainting(index)}
-          onPointerCancel={() => finishPainting(null)}
-          onClick={(event) => handleTileClick(event, index)}
-          onContextMenu={handleCellContextMenu}
-          aria-label={`Row ${row}, column ${column}${
-            placedPerson
-              ? `, ${placedPerson.name} placed`
-              : cell.crossed
-                ? ', crossed'
-                : labels.length > 0
-                  ? `, labels ${labels.map((person) => person.id).join(', ')}`
-                  : ', empty'
-          }`}
-        >
-          {holdIndex === index && (
-            <span
-              className="hold-progress"
-              style={
-                {
-                  '--hold-progress': `${holdProgress * 100}%`,
-                  '--highlight-color': highlightColor,
-                } as CSSProperties
-              }
-              aria-hidden="true"
-            />
-          )}
-          {placedPerson ? (
-            <span
-              className={
-                placedPerson.id === activePerson?.id
-                  ? 'person-token selected-person-token'
-                  : 'person-token'
-              }
-              style={{ backgroundColor: placedPerson.color }}
-              aria-hidden="true"
-            >
-              {placedPerson.id}
-            </span>
-          ) : (
-            <span
-              className={`tile-labels ${densityClass}`.trim()}
-              aria-hidden="true"
-            >
-              {labels.map((person) => (
-                <span
-                  className={
-                    person.id === activePerson?.id
-                      ? 'tile-label selected-label'
-                      : 'tile-label'
-                  }
-                  key={person.id}
-                  style={{
-                    color: person.color,
-                    borderColor: person.color,
-                  }}
-                >
-                  {person.id}
-                </span>
-              ))}
-            </span>
-          )}
-        </button>
-      )
-    })
-  }
+    const drawRoundedRect = (
+      context: CanvasRenderingContext2D,
+      x: number,
+      y: number,
+      width: number,
+      height: number,
+      radius: number,
+    ) => {
+      const safeRadius = Math.min(radius, width / 2, height / 2)
+      context.beginPath()
+      context.moveTo(x + safeRadius, y)
+      context.arcTo(x + width, y, x + width, y + height, safeRadius)
+      context.arcTo(x + width, y + height, x, y + height, safeRadius)
+      context.arcTo(x, y + height, x, y, safeRadius)
+      context.arcTo(x, y, x + width, y, safeRadius)
+      context.closePath()
+    }
+
+    const toRgba = (color: string, alpha: number) => {
+      const hex = color.replace('#', '')
+      if (hex.length !== 6) return color
+      const red = Number.parseInt(hex.slice(0, 2), 16)
+      const green = Number.parseInt(hex.slice(2, 4), 16)
+      const blue = Number.parseInt(hex.slice(4, 6), 16)
+      return `rgba(${red}, ${green}, ${blue}, ${alpha})`
+    }
+
+    const draw = () => {
+      const rect = canvas.getBoundingClientRect()
+      if (rect.width === 0 || rect.height === 0) return
+
+      const devicePixelRatio = window.devicePixelRatio || 1
+      const pixelWidth = Math.round(rect.width * devicePixelRatio)
+      const pixelHeight = Math.round(rect.height * devicePixelRatio)
+      if (canvas.width !== pixelWidth || canvas.height !== pixelHeight) {
+        canvas.width = pixelWidth
+        canvas.height = pixelHeight
+      }
+
+      const context = canvas.getContext('2d')
+      if (!context) return
+      context.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0)
+      context.clearRect(0, 0, rect.width, rect.height)
+
+      const rows = boardRows(game)
+      const columns = boardColumns(game)
+      const tileWidth = rect.width / columns
+      const tileHeight = rect.height / rows
+      const personById = new Map(people.map((person) => [person.id, person]))
+
+      board.forEach((cell, index) => {
+        const row = Math.floor(index / columns)
+        const column = index % columns
+        const tileX = column * tileWidth
+        const tileY = row * tileHeight
+        const selected =
+          activePerson !== undefined &&
+          (cell.labels.includes(activePerson.id) ||
+            cell.personId === activePerson.id)
+        const isHovered = hoveredIndex === index
+        const isLocked = cell.lockedByPerson.length > 0
+
+        if (cell.labels.length > 0 && !cell.crossed) {
+          context.fillStyle = 'rgba(255, 253, 246, 0.14)'
+          context.fillRect(tileX, tileY, tileWidth, tileHeight)
+        }
+        if (cell.personId !== null) {
+          context.fillStyle = 'rgba(255, 255, 255, 0.12)'
+          context.fillRect(tileX, tileY, tileWidth, tileHeight)
+        }
+        if (selected && activePerson) {
+          context.fillStyle = toRgba(activePerson.color, 0.3)
+          context.fillRect(tileX, tileY, tileWidth, tileHeight)
+          context.strokeStyle = toRgba(activePerson.color, 0.88)
+          context.lineWidth = 3
+          context.strokeRect(tileX + 1.5, tileY + 1.5, tileWidth - 3, tileHeight - 3)
+        }
+        if (isHovered && !isLocked && !cell.crossed) {
+          context.fillStyle = 'rgba(239, 111, 79, 0.24)'
+          context.fillRect(tileX, tileY, tileWidth, tileHeight)
+          context.strokeStyle = 'rgba(239, 111, 79, 0.9)'
+          context.lineWidth = 2
+          context.strokeRect(tileX + 1, tileY + 1, tileWidth - 2, tileHeight - 2)
+        }
+
+        if (cell.crossed) {
+          context.strokeStyle = '#111817'
+          context.lineWidth = Math.max(2, Math.min(3, tileWidth * 0.045))
+          context.lineCap = 'round'
+          context.beginPath()
+          context.moveTo(tileX + tileWidth * 0.22, tileY + tileHeight * 0.22)
+          context.lineTo(tileX + tileWidth * 0.78, tileY + tileHeight * 0.78)
+          context.moveTo(tileX + tileWidth * 0.78, tileY + tileHeight * 0.22)
+          context.lineTo(tileX + tileWidth * 0.22, tileY + tileHeight * 0.78)
+          context.stroke()
+          context.lineCap = 'butt'
+        } else if (cell.personId !== null) {
+          const person = personById.get(cell.personId)
+          if (person) {
+            const tokenSize = Math.min(tileWidth * 0.68, tileHeight * 0.68, 27)
+            const tokenX = tileX + (tileWidth - tokenSize) / 2
+            const tokenY = tileY + (tileHeight - tokenSize) / 2
+            drawRoundedRect(
+              context,
+              tokenX,
+              tokenY,
+              tokenSize,
+              tokenSize,
+              Math.max(4, tokenSize * 0.22),
+            )
+            context.fillStyle = person.color
+            context.shadowColor = 'rgba(20, 43, 44, 0.3)'
+            context.shadowBlur = 6
+            context.shadowOffsetY = 2
+            context.fill()
+            context.shadowColor = 'transparent'
+            context.shadowBlur = 0
+            context.shadowOffsetY = 0
+            context.strokeStyle = '#fff'
+            context.lineWidth = 2
+            context.stroke()
+            context.fillStyle = '#fff'
+            context.font = `900 ${Math.max(8, tokenSize * 0.48)}px Inter, sans-serif`
+            context.textAlign = 'center'
+            context.textBaseline = 'middle'
+            context.fillText(person.id, tileX + tileWidth / 2, tileY + tileHeight / 2)
+          }
+        } else {
+          const labels = cell.labels
+            .map((id) => personById.get(id))
+            .filter((person): person is Person => person !== undefined)
+          const labelColumns = labels.length >= 10 ? 4 : labels.length >= 5 ? 3 : 2
+          const labelRows = Math.max(1, Math.ceil(labels.length / labelColumns))
+          const gap = Math.max(1, Math.min(2, tileWidth * 0.02))
+          const gridWidth = tileWidth - 4
+          const gridHeight = tileHeight - 4
+          const slotWidth =
+            (gridWidth - gap * (labelColumns - 1)) / labelColumns
+          const slotHeight =
+            (gridHeight - gap * (labelRows - 1)) / labelRows
+          const labelSize = Math.min(28, slotWidth * 0.7, slotHeight * 0.7)
+
+          labels
+            .slice()
+            .sort((first, second) =>
+              Number(second.id === activePerson?.id) -
+              Number(first.id === activePerson?.id),
+            )
+            .forEach((person) => {
+              const sourceIndex = labels.indexOf(person)
+              const labelColumn = sourceIndex % labelColumns
+              const labelRow = Math.floor(sourceIndex / labelColumns)
+              const isSelected = person.id === activePerson?.id
+              const size = labelSize * (isSelected ? 1.4 : 1)
+              const centerX =
+                tileX +
+                2 +
+                labelColumn * (slotWidth + gap) +
+                slotWidth / 2
+              const centerY =
+                tileY +
+                2 +
+                labelRow * (slotHeight + gap) +
+                slotHeight / 2
+
+              drawRoundedRect(
+                context,
+                centerX - size / 2,
+                centerY - size / 2,
+                size,
+                size,
+                Math.max(3, size * 0.18),
+              )
+              context.fillStyle = isSelected
+                ? toRgba(activePerson?.color ?? person.color, 0.22)
+                : 'rgba(255, 255, 255, 0.92)'
+              context.shadowColor = 'rgba(20, 43, 44, 0.22)'
+              context.shadowBlur = isSelected ? 6 : 4
+              context.shadowOffsetY = 1
+              context.fill()
+              context.shadowColor = 'transparent'
+              context.shadowBlur = 0
+              context.shadowOffsetY = 0
+              context.strokeStyle = person.color
+              context.lineWidth = isSelected ? 3 : 2
+              context.stroke()
+              context.fillStyle = person.color
+              context.font = `900 ${Math.max(7, size * 0.5)}px Inter, sans-serif`
+              context.textAlign = 'center'
+              context.textBaseline = 'middle'
+              context.fillText(person.id, centerX, centerY)
+            })
+        }
+
+        if (holdIndex === index) {
+          const radius = Math.min(tileWidth, tileHeight) * 0.36
+          const centerX = tileX + tileWidth / 2
+          const centerY = tileY + tileHeight / 2
+          context.strokeStyle = 'rgba(255, 255, 255, 0.55)'
+          context.lineWidth = Math.max(3, radius * 0.18)
+          context.beginPath()
+          context.arc(centerX, centerY, radius, 0, Math.PI * 2)
+          context.stroke()
+          context.strokeStyle = toRgba(activePerson?.color ?? '#7d8981', 0.95)
+          context.beginPath()
+          context.arc(
+            centerX,
+            centerY,
+            radius,
+            -Math.PI / 2,
+            -Math.PI / 2 + holdProgress * Math.PI * 2,
+          )
+          context.stroke()
+          context.fillStyle = 'rgba(20, 43, 44, 0.82)'
+          context.beginPath()
+          context.arc(centerX, centerY, Math.max(2, radius - 4), 0, Math.PI * 2)
+          context.fill()
+        }
+      })
+    }
+
+    draw()
+    const observer = new ResizeObserver(draw)
+    observer.observe(canvas)
+    return () => observer.disconnect()
+  }, [activePerson, board, game, holdIndex, holdProgress, hoveredIndex, people])
 
   return (
     <div className="game-layout">
@@ -1126,24 +1292,18 @@ function GameBoard({ game }: { game: BoardDefinition }) {
               alt={`${game.title} interactive board`}
               draggable="false"
             />
-            <div
+            <canvas
+              ref={canvasRef}
               className="case-board-overlay"
-              style={{
-                top: '0',
-                left: '0',
-                width: '100%',
-                height: '100%',
-                aspectRatio: 'auto',
-                gridTemplateColumns: `repeat(${boardColumns(game)}, 1fr)`,
-                gridTemplateRows: `repeat(${boardRows(game)}, 1fr)`,
-              }}
               aria-label={`Interactive ${game.title} game board`}
-              onPointerUp={() => finishPainting(null)}
-              onPointerCancel={() => finishPainting(null)}
-              onPointerLeave={() => finishPainting(null)}
-            >
-              {renderTiles()}
-            </div>
+              role="application"
+              onPointerDown={handleCanvasPointerDown}
+              onPointerMove={handleCanvasPointerMove}
+              onPointerUp={handleCanvasPointerUp}
+              onPointerCancel={handleCanvasPointerCancel}
+              onPointerLeave={handleCanvasPointerLeave}
+              onContextMenu={handleCanvasContextMenu}
+            />
           </div>
         </div>
       </main>
@@ -1307,7 +1467,11 @@ function BoardLibrary() {
   }
 
   useEffect(() => {
-    setLibraryReady(true)
+    const timeout = window.setTimeout(() => {
+      setLibraryReady(true)
+    }, 900)
+
+    return () => window.clearTimeout(timeout)
   }, [])
 
   useLayoutEffect(() => {
@@ -1398,9 +1562,6 @@ function BoardLibrary() {
         </section>
 
         <div className="board-library-toolbar">
-          <span>
-            {showSolved ? 'All case files' : 'Active case files'}
-          </span>
           <label className="solved-filter">
             <input
               type="checkbox"
@@ -1412,6 +1573,9 @@ function BoardLibrary() {
             </span>
             <span>Show solved cases</span>
           </label>
+          <span>
+            {showSolved ? 'All case files' : 'Active case files'}
+          </span>
           <div className="library-data-actions">
             <button type="button" onClick={exportLocalStorage}>
               Export

@@ -1656,3 +1656,30 @@
     flex-wrap: wrap;
   }
 }
+
+.game-layout .case-board-overlay {
+  position: absolute;
+  z-index: 4;
+  top: 0;
+  left: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: auto;
+  touch-action: none;
+  cursor: default;
+}
+
+.board-library-toolbar {
+  justify-content: flex-start;
+}
+
+.library-data-actions {
+  margin-left: auto;
+}
+
+@media (max-width: 800px) {
+  .library-data-actions {
+    margin-left: 0;
+  }
+}
