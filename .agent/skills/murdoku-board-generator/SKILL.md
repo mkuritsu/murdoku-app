@@ -15,6 +15,7 @@ Accept a local source path, usually a PDF or PNG/JPEG, plus any metadata the use
 - a slug, such as `red-board`;
 - display title and subtitle;
 - grid dimensions;
+- printed difficulty;
 - people names and their label IDs;
 - optional theme, status, and solved state.
 
@@ -54,7 +55,8 @@ export const redBoard = {
   size: 12,
   dimensions: '12×12',
   suspects: people.length,
-  status: 'ESPECIALISTA',
+  difficulty: 'DIFÍCIL',
+  status: 'DIFÍCIL',
   theme: 'green',
   storageKey: 'murdoku-grid-game-state-v1-red-board',
   people,
@@ -98,7 +100,7 @@ mkdir -p /tmp/murdoku-board
 pdftoppm -png -r 160 -singlefile "$INPUT" /tmp/murdoku-board/source
 ```
 
-For an image source, record its dimensions with `file` or Pillow. Use the image-reading tool to inspect the rendered source. Text extraction helps identify names and clue text, but visual inspection is authoritative for crop coordinates.
+For an image source, record its dimensions with `file` or Pillow. Use the image-reading tool to inspect the rendered source. Text extraction helps identify names, clue text, and printed difficulty, but visual inspection is authoritative for crop coordinates.
 
 Do not add `/tmp` artifacts to the repository.
 
@@ -137,7 +139,7 @@ Create `src/boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-s
 - grid size;
 - people IDs/names;
 - combined suspect-card asset paths;
-- theme/status metadata;
+- difficulty and theme/status metadata;
 - unique storage key.
 
 Do not add board-specific conditionals, portrait paths, names, crop coordinates, or PDF references to `src/App.tsx`.

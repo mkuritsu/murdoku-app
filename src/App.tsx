@@ -1009,7 +1009,7 @@ function BoardLibrary() {
                   </span>
                 </div>
                 <div className="card-meta">
-                  <span className="card-status">{game.status}</span>
+                  <span className="card-status">{game.difficulty}</span>
                   <span>{game.dimensions}</span>
                   <span>{game.suspects} suspects</span>
                 </div>
