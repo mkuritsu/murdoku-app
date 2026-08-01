@@ -24,7 +24,8 @@ type HitArea = {
 }
 
 const BOARD_SIZE = 12
-const HOLD_DURATION = 550
+const HOLD_DURATION = 1050
+const HOLD_CIRCLE_DELAY = 200
 const STORAGE_KEY = 'murdoku-grid-game-state-v1'
 const PDF_PEOPLE_NAMES = [
   'Ana',
@@ -214,6 +215,7 @@ function App() {
   const lastRightDrag = useRef(false)
   const longPressTriggered = useRef(false)
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const holdCircleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const holdAnimationFrame = useRef<number | null>(null)
   const dragStartBoard = useRef<Cell[] | null>(null)
 
@@ -256,6 +258,10 @@ function App() {
     if (longPressTimer.current !== null) {
       clearTimeout(longPressTimer.current)
       longPressTimer.current = null
+    }
+    if (holdCircleTimer.current !== null) {
+      clearTimeout(holdCircleTimer.current)
+      holdCircleTimer.current = null
     }
     if (holdAnimationFrame.current !== null) {
       cancelAnimationFrame(holdAnimationFrame.current)
@@ -550,11 +556,7 @@ function App() {
     setPaintingMode(pointerMode.current)
 
     if (pointerMode.current === 'label') {
-      setHoldIndex(index)
-      setHoldProgress(0)
-      const startedAt = performance.now()
-
-      const animateHold = (now: number) => {
+      holdCircleTimer.current = setTimeout(() => {
         if (
           !isPointerDown.current ||
           dragStarted.current ||
@@ -563,14 +565,32 @@ function App() {
           return
         }
 
-        const progress = Math.min(1, (now - startedAt) / HOLD_DURATION)
-        setHoldProgress(progress)
-        if (progress < 1) {
-          holdAnimationFrame.current = requestAnimationFrame(animateHold)
-        }
-      }
+        setHoldIndex(index)
+        setHoldProgress(0)
+        const circleStartedAt = performance.now()
 
-      holdAnimationFrame.current = requestAnimationFrame(animateHold)
+        const animateHold = (now: number) => {
+          if (
+            !isPointerDown.current ||
+            dragStarted.current ||
+            dragStartIndex.current !== index
+          ) {
+            return
+          }
+
+          const progress = Math.min(
+            1,
+            (now - circleStartedAt) / (HOLD_DURATION - HOLD_CIRCLE_DELAY),
+          )
+          setHoldProgress(progress)
+          if (progress < 1) {
+            holdAnimationFrame.current = requestAnimationFrame(animateHold)
+          }
+        }
+
+        holdAnimationFrame.current = requestAnimationFrame(animateHold)
+      }, HOLD_CIRCLE_DELAY)
+
       longPressTimer.current = setTimeout(() => {
         if (
           isPointerDown.current &&
