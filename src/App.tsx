@@ -272,12 +272,13 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     [board],
   )
   const persistSavedGame = useCallback(
-    (duration = timerElapsedRef.current) => {
+    (duration = timerElapsedRef.current, overrides: Partial<SavedGame> = {}) => {
       try {
         window.localStorage.setItem(
           game.storageKey,
           JSON.stringify({
             ...latestGameRef.current,
+            ...overrides,
             elapsedMs: duration,
           } satisfies SavedGame),
         )
@@ -471,6 +472,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     if (recordHistory) recordBoardSnapshot(currentBoard)
     boardRef.current = nextBoard
     setBoard(nextBoard)
+    persistSavedGame(timerElapsedRef.current, { board: nextBoard })
   }
 
   function undoLastAction() {
@@ -481,6 +483,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     boardRef.current = previousBoard
     setBoard(previousBoard)
     setCanUndo(historyRef.current.length > 0)
+    persistSavedGame(timerElapsedRef.current, { board: previousBoard })
   }
 
   function toggleCellLabel(index: number) {
@@ -670,6 +673,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       }),
     )
     setActivePersonId(null)
+    persistSavedGame(timerElapsedRef.current, {
+      board: boardRef.current,
+      activePersonId: null,
+    })
     return true
   }
 
@@ -827,15 +834,22 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     updateBoard(() => createBoard(boardRows(game), boardColumns(game)))
   }
 
+  function selectPerson(personId: string) {
+    setActivePersonId(personId)
+    persistSavedGame(timerElapsedRef.current, { activePersonId: personId })
+  }
+
   function toggleSolved() {
     if (solved) {
       latestGameRef.current.solved = false
       setSolved(false)
       startTimer()
+      persistSavedGame(timerElapsedRef.current, { solved: false })
     } else {
       pauseTimer()
       latestGameRef.current.solved = true
       setSolved(true)
+      persistSavedGame(timerElapsedRef.current, { solved: true })
     }
   }
 
@@ -862,6 +876,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       pauseTimer()
       latestGameRef.current.solved = true
       setSolved(true)
+      persistSavedGame(timerElapsedRef.current, { solved: true })
     }
     setCheckResult(isCorrect ? 'correct' : 'incorrect')
   }
@@ -1036,7 +1051,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
                 style={{ '--person-color': person.color } as CSSProperties}
                 key={person.id}
                 onClick={() => {
-                  if (!isPlaced) setActivePersonId(person.id)
+                  if (!isPlaced) selectPerson(person.id)
                 }}
                 disabled={isPlaced}
                 aria-pressed={isActive}
