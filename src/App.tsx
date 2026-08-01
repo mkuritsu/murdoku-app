@@ -259,6 +259,11 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [, setPaintingMode] = useState<'label' | 'cross' | null>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null)
+  const [labelAnimationProgress, setLabelAnimationProgress] = useState(1)
+  const labelTransitionRef = useRef({
+    from: activePersonId,
+    to: activePersonId,
+  })
   const isPointerDown = useRef(false)
   const pointerMode = useRef<'label' | 'cross' | null>(null)
   const dragStarted = useRef(false)
@@ -387,6 +392,34 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 
     return () => window.clearTimeout(timeout)
   }, [checkResult])
+
+  useLayoutEffect(() => {
+    const from = labelTransitionRef.current.to
+    const to = activePersonId
+    labelTransitionRef.current = { from, to }
+
+    if (from === to) {
+      setLabelAnimationProgress(1)
+      return
+    }
+
+    let animationFrame: number | null = null
+    const startedAt = performance.now()
+    const duration = 220
+
+    const animate = (now: number) => {
+      const progress = Math.min(1, (now - startedAt) / duration)
+      setLabelAnimationProgress(progress)
+      if (progress < 1) {
+        animationFrame = requestAnimationFrame(animate)
+      }
+    }
+
+    animationFrame = requestAnimationFrame(animate)
+    return () => {
+      if (animationFrame !== null) cancelAnimationFrame(animationFrame)
+    }
+  }, [activePersonId])
 
   useEffect(() => {
     try {
@@ -1000,6 +1033,9 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       const tileWidth = rect.width / columns
       const tileHeight = rect.height / rows
       const personById = new Map(people.map((person) => [person.id, person]))
+      const transition = labelTransitionRef.current
+      const easedProgress =
+        1 - Math.pow(1 - labelAnimationProgress, 3)
 
       board.forEach((cell, index) => {
         const row = Math.floor(index / columns)
@@ -1104,7 +1140,15 @@ function GameBoard({ game }: { game: BoardDefinition }) {
               const labelColumn = sourceIndex % labelColumns
               const labelRow = Math.floor(sourceIndex / labelColumns)
               const isSelected = person.id === activePerson?.id
-              const size = labelSize * (isSelected ? 1.4 : 1)
+              const isTransitioningOut =
+                person.id === transition.from && transition.from !== transition.to
+              const scale = isSelected
+                ? 1 + 0.4 * easedProgress
+                : isTransitioningOut
+                  ? 1.4 - 0.4 * easedProgress
+                  : 1
+              const isEmphasized = isSelected || isTransitioningOut
+              const size = labelSize * scale
               const centerX =
                 tileX +
                 2 +
@@ -1124,18 +1168,16 @@ function GameBoard({ game }: { game: BoardDefinition }) {
                 size,
                 Math.max(3, size * 0.18),
               )
-              context.fillStyle = isSelected
-                ? toRgba(activePerson?.color ?? person.color, 0.22)
-                : 'rgba(255, 255, 255, 0.92)'
+              context.fillStyle = 'rgba(255, 255, 255, 0.95)'
               context.shadowColor = 'rgba(20, 43, 44, 0.22)'
-              context.shadowBlur = isSelected ? 6 : 4
+              context.shadowBlur = isEmphasized ? 6 : 4
               context.shadowOffsetY = 1
               context.fill()
               context.shadowColor = 'transparent'
               context.shadowBlur = 0
               context.shadowOffsetY = 0
               context.strokeStyle = person.color
-              context.lineWidth = isSelected ? 3 : 2
+              context.lineWidth = isEmphasized ? 3 : 2
               context.stroke()
               context.fillStyle = person.color
               context.font = `900 ${Math.max(7, size * 0.5)}px Inter, sans-serif`
@@ -1176,7 +1218,16 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     const observer = new ResizeObserver(draw)
     observer.observe(canvas)
     return () => observer.disconnect()
-  }, [activePerson, board, game, holdIndex, holdProgress, hoveredIndex, people])
+  }, [
+    activePerson,
+    board,
+    game,
+    holdIndex,
+    holdProgress,
+    hoveredIndex,
+    labelAnimationProgress,
+    people,
+  ])
 
   return (
     <div className="game-layout">
@@ -1392,7 +1443,14 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 }
 
 function BoardLibrary() {
-  const [showSolved, setShowSolved] = useState(true)
+  const [showSolved, setShowSolved] = useState(() => {
+    try {
+      const stored = window.sessionStorage.getItem('murdoku-show-solved')
+      return stored === null ? true : stored === 'true'
+    } catch {
+      return true
+    }
+  })
   const [completedBoards] = useState(() =>
     new Map(
       boardDefinitions.flatMap((board) => {
@@ -1408,6 +1466,25 @@ function BoardLibrary() {
   )
   const [libraryReady, setLibraryReady] = useState(false)
   const [storageMessage, setStorageMessage] = useState('')
+  const [isExportConfirmOpen, setIsExportConfirmOpen] = useState(false)
+
+  useEffect(() => {
+    if (storageMessage === '') return
+
+    const timeout = window.setTimeout(() => {
+      setStorageMessage('')
+    }, 3000)
+
+    return () => window.clearTimeout(timeout)
+  }, [storageMessage])
+
+  useEffect(() => {
+    try {
+      window.sessionStorage.setItem('murdoku-show-solved', String(showSolved))
+    } catch {
+      // Session storage can be unavailable; the preference still works in memory.
+    }
+  }, [showSolved])
   const importInputRef = useRef<HTMLInputElement>(null)
   const cardRefs = useRef(new Map<string, HTMLAnchorElement>())
   const cardRects = useRef(new Map<string, DOMRect>())
@@ -1577,7 +1654,10 @@ function BoardLibrary() {
             {showSolved ? 'All case files' : 'Active case files'}
           </span>
           <div className="library-data-actions">
-            <button type="button" onClick={exportLocalStorage}>
+            <button
+              type="button"
+              onClick={() => setIsExportConfirmOpen(true)}
+            >
               Export
             </button>
             <button
@@ -1593,9 +1673,6 @@ function BoardLibrary() {
               onChange={importLocalStorage}
               hidden
             />
-            {storageMessage && (
-              <span role="status">{storageMessage}</span>
-            )}
           </div>
         </div>
 
@@ -1687,6 +1764,50 @@ function BoardLibrary() {
         <span>MURDOKU / CASE FILES</span>
         <span>Local games · No account needed</span>
       </footer>
+      {storageMessage && (
+        <div className="storage-toast" role="status" aria-live="polite">
+          {storageMessage}
+        </div>
+      )}
+      {isExportConfirmOpen && (
+        <div
+          className="export-confirm-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsExportConfirmOpen(false)
+            }
+          }}
+        >
+          <div
+            className="export-confirm-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="export-confirm-title"
+          >
+            <h2 id="export-confirm-title">Download your game data?</h2>
+            <p>This will download a JSON backup of your local game data.</p>
+            <div className="export-confirm-actions">
+              <button
+                type="button"
+                className="export-cancel-button"
+                onClick={() => setIsExportConfirmOpen(false)}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="export-confirm-button"
+                onClick={() => {
+                  setIsExportConfirmOpen(false)
+                  exportLocalStorage()
+                }}
+              >
+                Download JSON
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
