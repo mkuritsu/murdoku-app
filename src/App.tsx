@@ -212,8 +212,8 @@ function App() {
   const dragStartIndex = useRef<number | null>(null)
   const labelDragAction = useRef<'add' | 'remove'>('add')
   const crossDragAction = useRef<'add' | 'remove'>('add')
-  const lastRightDrag = useRef(false)
   const longPressTriggered = useRef(false)
+  const rightPersonHoldTriggered = useRef(false)
   const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const holdCircleTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const holdAnimationFrame = useRef<number | null>(null)
@@ -271,6 +271,64 @@ function App() {
     setHoldProgress(0)
   }
 
+  function beginHoldAction(
+    index: number,
+    mode: 'label' | 'cross',
+    complete: () => void,
+  ) {
+    holdCircleTimer.current = setTimeout(() => {
+      if (
+        !isPointerDown.current ||
+        pointerMode.current !== mode ||
+        dragStarted.current ||
+        dragStartIndex.current !== index
+      ) {
+        return
+      }
+
+      setHoldIndex(index)
+      setHoldProgress(0)
+      const circleStartedAt = performance.now()
+
+      const animateHold = (now: number) => {
+        if (
+          !isPointerDown.current ||
+          pointerMode.current !== mode ||
+          dragStarted.current ||
+          dragStartIndex.current !== index
+        ) {
+          return
+        }
+
+        const progress = Math.min(
+          1,
+          (now - circleStartedAt) / (HOLD_DURATION - HOLD_CIRCLE_DELAY),
+        )
+        setHoldProgress(progress)
+        if (progress < 1) {
+          holdAnimationFrame.current = requestAnimationFrame(animateHold)
+        }
+      }
+
+      holdAnimationFrame.current = requestAnimationFrame(animateHold)
+    }, HOLD_CIRCLE_DELAY)
+
+    longPressTimer.current = setTimeout(() => {
+      if (
+        isPointerDown.current &&
+        pointerMode.current === mode &&
+        !dragStarted.current &&
+        dragStartIndex.current === index
+      ) {
+        setHoldProgress(1)
+        complete()
+        clearLongPressTimer()
+        setIsDragging(false)
+        setPaintingMode(null)
+      }
+    }, HOLD_DURATION)
+  }
+
   function recordBoardSnapshot(snapshot: Cell[]) {
     historyRef.current = [...historyRef.current, snapshot].slice(-100)
     setCanUndo(true)
@@ -304,17 +362,7 @@ function App() {
     updateBoard((currentBoard) =>
       currentBoard.map((cell, cellIndex) => {
         if (cellIndex !== index || cell.personId !== null) return cell
-        if (cell.crossed && cell.lockedByPerson.length > 0) return cell
-
-        if (cell.crossed) {
-          return {
-            labels: [activePerson.id],
-            crossed: false,
-            manualCrossed: false,
-            lockedByPerson: [],
-            personId: null,
-          }
-        }
+        if (cell.crossed) return cell
 
         return cell.labels.includes(activePerson.id)
           ? {
@@ -348,6 +396,7 @@ function App() {
           if (
             cellIndex !== index ||
             cell.personId !== null ||
+            cell.crossed ||
             cell.lockedByPerson.length > 0
           ) {
             return cell
@@ -424,7 +473,7 @@ function App() {
   }
 
   function placePerson(index: number) {
-    if (!activePerson) return
+    if (!activePerson || boardRef.current[index]?.crossed) return
 
     const targetRow = Math.floor(index / BOARD_SIZE)
     const targetColumn = index % BOARD_SIZE
@@ -531,7 +580,7 @@ function App() {
     if (event.button !== 0 && event.button !== 2) return
 
     event.preventDefault()
-    lastRightDrag.current = false
+    rightPersonHoldTriggered.current = false
     isPointerDown.current = true
     pointerMode.current = event.button === 2 ? 'cross' : 'label'
     dragStarted.current = false
@@ -556,55 +605,18 @@ function App() {
     setPaintingMode(pointerMode.current)
 
     if (pointerMode.current === 'label') {
-      holdCircleTimer.current = setTimeout(() => {
-        if (
-          !isPointerDown.current ||
-          dragStarted.current ||
-          dragStartIndex.current !== index
-        ) {
-          return
-        }
-
-        setHoldIndex(index)
-        setHoldProgress(0)
-        const circleStartedAt = performance.now()
-
-        const animateHold = (now: number) => {
-          if (
-            !isPointerDown.current ||
-            dragStarted.current ||
-            dragStartIndex.current !== index
-          ) {
-            return
-          }
-
-          const progress = Math.min(
-            1,
-            (now - circleStartedAt) / (HOLD_DURATION - HOLD_CIRCLE_DELAY),
-          )
-          setHoldProgress(progress)
-          if (progress < 1) {
-            holdAnimationFrame.current = requestAnimationFrame(animateHold)
-          }
-        }
-
-        holdAnimationFrame.current = requestAnimationFrame(animateHold)
-      }, HOLD_CIRCLE_DELAY)
-
-      longPressTimer.current = setTimeout(() => {
-        if (
-          isPointerDown.current &&
-          !dragStarted.current &&
-          dragStartIndex.current === index
-        ) {
-          setHoldProgress(1)
-          longPressTriggered.current = true
-          placePerson(index)
-          clearLongPressTimer()
-          setIsDragging(false)
-          setPaintingMode(null)
-        }
-      }, HOLD_DURATION)
+      beginHoldAction(index, 'label', () => {
+        longPressTriggered.current = true
+        placePerson(index)
+      })
+    } else if (
+      pointerMode.current === 'cross' &&
+      boardRef.current[index].personId !== null
+    ) {
+      beginHoldAction(index, 'cross', () => {
+        rightPersonHoldTriggered.current = true
+        removePlacedPerson(index)
+      })
     }
   }
 
@@ -613,9 +625,10 @@ function App() {
     if (index === dragStartIndex.current || longPressTriggered.current) return
 
     if (pointerMode.current === 'cross') {
+      clearLongPressTimer()
+      if (rightPersonHoldTriggered.current) return
       if (!dragStarted.current) {
         dragStarted.current = true
-        lastRightDrag.current = true
         paintCrossOnCell(dragStartIndex.current, crossDragAction.current, false)
       }
       paintCrossOnCell(index, crossDragAction.current, false)
@@ -637,9 +650,11 @@ function App() {
     clearLongPressTimer()
     const startIndex = dragStartIndex.current
 
-    if (startIndex !== null && !longPressTriggered.current) {
-      lastRightDrag.current =
-        pointerMode.current === 'cross' && dragStarted.current
+    if (
+      startIndex !== null &&
+      !longPressTriggered.current &&
+      !rightPersonHoldTriggered.current
+    ) {
       if (pointerMode.current === 'cross') {
         if (!dragStarted.current) {
           toggleCrossOnCell(startIndex)
@@ -663,6 +678,7 @@ function App() {
     dragStartIndex.current = null
     dragStartBoard.current = null
     longPressTriggered.current = false
+    rightPersonHoldTriggered.current = false
     setIsDragging(false)
     setPaintingMode(null)
   }
@@ -672,17 +688,8 @@ function App() {
     if (event.detail === 0) toggleCellLabel(index)
   }
 
-  function handleCellContextMenu(
-    event: MouseEvent<HTMLButtonElement>,
-    index: number,
-  ) {
+  function handleCellContextMenu(event: MouseEvent<HTMLButtonElement>) {
     event.preventDefault()
-    if (lastRightDrag.current) {
-      lastRightDrag.current = false
-      return
-    }
-
-    removePlacedPerson(index)
   }
 
   function clearBoard() {
@@ -732,7 +739,7 @@ function App() {
           onPointerUp={() => finishPainting(index)}
           onPointerCancel={() => finishPainting(null)}
           onClick={(event) => handleTileClick(event, index)}
-          onContextMenu={(event) => handleCellContextMenu(event, index)}
+          onContextMenu={handleCellContextMenu}
           aria-label={`Row ${row}, column ${column}${
             placedPerson
               ? `, ${placedPerson.name} placed`
