@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
 import {
   BrowserRouter,
@@ -1054,6 +1054,63 @@ function BoardLibrary() {
         .map((board) => board.slug),
     ),
   )
+  const [libraryReady, setLibraryReady] = useState(false)
+  const cardRefs = useRef(new Map<string, HTMLAnchorElement>())
+  const cardRects = useRef(new Map<string, DOMRect>())
+
+  useEffect(() => {
+    setLibraryReady(true)
+  }, [])
+
+  useLayoutEffect(() => {
+    const currentRects = new Map<string, DOMRect>()
+
+    cardRefs.current.forEach((element, slug) => {
+      const rect = element.getBoundingClientRect()
+      if (rect.width > 0 && rect.height > 0) {
+        currentRects.set(slug, rect)
+      }
+    })
+
+    if (cardRects.current.size > 0) {
+      currentRects.forEach((currentRect, slug) => {
+        const element = cardRefs.current.get(slug)
+        const previousRect = cardRects.current.get(slug)
+        if (!element) return
+
+        if (!previousRect) {
+          const animation = element.animate(
+            [
+              { opacity: 0, transform: 'translateY(18px) scale(0.96)' },
+              { opacity: 1, transform: 'translateY(0) scale(1)' },
+            ],
+            { duration: 360, easing: 'cubic-bezier(0.2, 0.8, 0.25, 1)' },
+          )
+          animation.addEventListener('finish', () => animation.cancel(), {
+            once: true,
+          })
+          return
+        }
+
+        const deltaX = previousRect.left - currentRect.left
+        const deltaY = previousRect.top - currentRect.top
+        if (Math.abs(deltaX) < 1 && Math.abs(deltaY) < 1) return
+
+        const animation = element.animate(
+          [
+            { transform: `translate(${deltaX}px, ${deltaY}px)` },
+            { transform: 'translate(0, 0)' },
+          ],
+          { duration: 420, easing: 'cubic-bezier(0.2, 0.8, 0.25, 1)' },
+        )
+        animation.addEventListener('finish', () => animation.cancel(), {
+          once: true,
+        })
+      })
+    }
+
+    cardRects.current = currentRects
+  }, [showSolved])
 
   return (
     <div className="library-page">
@@ -1109,17 +1166,32 @@ function BoardLibrary() {
           </label>
         </div>
 
-        <section className="board-library" aria-label="Game boards">
-          {boardDefinitions
-            .filter((game) => showSolved || !completedBoards.has(game.slug))
-            .map((game) => {
+        <section
+          className={`board-library ${libraryReady ? 'library-ready' : ''}`.trim()}
+          aria-label="Game boards"
+        >
+          {boardDefinitions.map((game, index) => {
             const isSolved = completedBoards.has(game.slug) || game.solved === true
+            const isFilteredOut = !showSolved && isSolved
 
             return (
               <Link
-                className={`board-card board-card-${game.theme} ${isSolved ? 'is-solved' : ''}`.trim()}
+                className={`board-card board-card-${game.theme} ${isSolved ? 'is-solved' : ''} ${isFilteredOut ? 'is-filtered-out' : ''}`.trim()}
                 to={`/${game.slug}`}
                 key={game.slug}
+                ref={(element) => {
+                  if (element) {
+                    cardRefs.current.set(game.slug, element)
+                  } else {
+                    cardRefs.current.delete(game.slug)
+                  }
+                }}
+                aria-hidden={isFilteredOut}
+                tabIndex={isFilteredOut ? -1 : undefined}
+                style={{
+                  '--card-index': index,
+                  '--card-delay': `${index * 90}ms`,
+                } as CSSProperties}
               >
               <span className="card-pin" aria-hidden="true" />
               <div className="card-preview">
