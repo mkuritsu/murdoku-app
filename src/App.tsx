@@ -25,8 +25,7 @@ type Person = {
   id: string
   name: string
   color: string
-  portrait: string
-  clueImage?: string
+  image: string
 }
 
 const HOLD_DURATION = 1050
@@ -52,8 +51,7 @@ function createPeople(board: BoardDefinition) {
     id: person.id,
     name: person.name,
     color: colors[index % colors.length],
-    portrait: person.portrait,
-    clueImage: person.clueImage,
+    image: person.image,
   }))
 }
 
@@ -83,8 +81,7 @@ function isPerson(value: unknown): value is Person {
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
     typeof value.color === 'string' &&
-    typeof value.portrait === 'string' &&
-    (value.clueImage === undefined || typeof value.clueImage === 'string')
+    typeof value.image === 'string'
   )
 }
 
@@ -831,7 +828,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
                 aria-label={`Select ${person.name}, label ${person.id}`}
               >
                 <span className="suspect-portrait">
-                  <img src={person.portrait} alt="" draggable="false" />
+                  <img src={person.image} alt={person.name} draggable="false" />
                   <span
                     className="suspect-letter"
                     style={{ backgroundColor: person.color }}
@@ -841,11 +838,6 @@ function GameBoard({ game }: { game: BoardDefinition }) {
                   </span>
                   {isPlaced && <span className="placed-wash" aria-hidden="true" />}
                 </span>
-                {person.clueImage ? (
-                  <img className="suspect-clue" src={person.clueImage} alt="" />
-                ) : (
-                  <span className="suspect-name">{person.name}</span>
-                )}
               </button>
             )
           })}

@@ -1,6 +1,6 @@
 ---
 name: murdoku-board-generator
-description: Generate and register a playable Murdoku game board from a local PDF or image. Extract the board artwork, suspect portraits, and clue cards into local assets, then create the board-specific TypeScript definition required by the SPA.
+description: Generate and register a playable Murdoku game board from a local PDF or image. Extract the board artwork and one combined suspect/clue image per person into local assets, then create the board-specific TypeScript definition required by the SPA.
 compatibility: Requires the repository's pnpm toolchain. PDF sources should have Poppler utilities (pdfinfo, pdftoppm, and pdftotext) available; image inspection can use Python/Pillow when available.
 ---
 
@@ -27,7 +27,6 @@ This repository expects these files:
 ```text
 public/boards/<slug>/board.png
 public/boards/<slug>/people/<person-id>.png
-public/boards/<slug>/people/<person-id>-clue.png    # optional
 src/boards/<slug>.ts
 src/boards/index.ts
 ```
@@ -41,8 +40,7 @@ const people = [
   {
     id: 'A',
     name: 'Ana',
-    portrait: '/boards/red-board/people/a.png',
-    clueImage: '/boards/red-board/people/a-clue.png',
+    image: '/boards/red-board/people/a.png',
   },
 ]
 
@@ -63,7 +61,7 @@ export const redBoard = {
 } satisfies BoardDefinition
 ```
 
-`image` is used only by the board library preview. `boardImage` is the extracted gameplay board and must contain only the board/grid artwork, not the complete PDF page. Each `people` entry supplies the extracted portrait card and, when available, its clue card. IDs are explicit source data; do not derive them from the array index. This supports special IDs such as `V` for Verônica.
+`image` is used only by the board library preview. `boardImage` is the extracted gameplay board and must contain only the board/grid artwork, not the complete PDF page. Each `people` entry supplies one combined extracted person image containing the portrait/name and clue. IDs are explicit source data; do not derive them from the array index. This supports special IDs such as `V` for Verônica.
 
 Register the new file in `src/boards/index.ts`:
 
@@ -118,21 +116,15 @@ The generic gameplay UI places its interactive grid over the entire extracted bo
 
 For a square board, set `size` to the number of rows/columns. If a new source is rectangular, do not silently use the larger dimension; extend `BoardDefinition` and the generic game component to use `rows`/`columns` first, then generate the definition.
 
-### 3. Extract people and clues
+### 3. Extract combined people cards
 
-For each suspect/person, crop the portrait card into:
+For each suspect/person, crop one combined image containing the portrait card, printed name, and clue bubble into:
 
 ```text
 public/boards/<slug>/people/<id-lowercase>.png
 ```
 
-The portrait crop should include the printed portrait and name but not the clue bubble beneath it. If the source has a separate clue bubble/card, crop it into:
-
-```text
-public/boards/<slug>/people/<id-lowercase>-clue.png
-```
-
-Keep each crop readable at the size of a sidebar card. The gameplay UI uses each portrait directly as a clickable button, so no full-page hit-area overlay is needed. Keep the `people` order identical to the source and ensure every entry points at the correct extracted image.
+Do not create separate portrait and clue assets. The gameplay UI uses this one image as the complete clickable suspect card. Keep the crop readable at the size of a sidebar card, avoid neighboring people, and keep the `people` order identical to the source.
 
 When the source has an ID/name mismatch, use the requested or printed label explicitly. For example, Verônica can have `id: 'V'` even when she is the last item in the list.
 
@@ -144,7 +136,7 @@ Create `src/boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-s
 - preview and gameplay image paths;
 - grid size;
 - people IDs/names;
-- portrait/clue asset paths;
+- combined suspect-card asset paths;
 - theme/status metadata;
 - unique storage key.
 
@@ -164,7 +156,7 @@ Verify manually:
 - `/` contains the new board card;
 - `/<slug>` shows the extracted board only, not the complete PDF;
 - the board is large and centered in the gameplay area;
-- every extracted portrait selects the expected person;
+- every extracted suspect card selects the expected person;
 - labels, crosses, person placement, undo, and localStorage work;
 - refreshing the new route retains its state;
 - another board's state is unaffected;

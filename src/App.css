@@ -687,8 +687,8 @@
 .suspect-letter {
   position: absolute;
   z-index: 2;
+  top: 5px;
   right: 5px;
-  bottom: 5px;
   display: grid;
   width: 22px;
   height: 22px;
@@ -950,4 +950,184 @@
   .game-board-stage {
     padding: 12px 8px;
   }
+}
+
+/* Keep the extracted gameplay view contained in the viewport. */
+.game-layout {
+  height: 100dvh;
+  min-height: 0;
+}
+
+.game-layout .people-panel,
+.game-layout .game-board-stage,
+.game-layout .game-tools {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.game-layout .suspect-list {
+  overflow: hidden;
+}
+
+.game-layout .suspect-card {
+  min-height: 0;
+}
+
+.game-layout .suspect-portrait {
+  aspect-ratio: auto;
+  height: clamp(72px, 11vh, 120px);
+}
+
+.game-layout .suspect-clue {
+  height: clamp(38px, 6vh, 65px);
+}
+
+.game-layout .suspect-card.placed {
+  background: #c6c4bf;
+  filter: grayscale(1) saturate(0.05) contrast(0.92);
+  opacity: 0.76;
+}
+
+.game-layout .suspect-card.placed::after {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  content: '';
+  background: rgba(117, 121, 117, 0.28);
+  border-radius: 6px;
+  mix-blend-mode: saturation;
+  pointer-events: none;
+}
+
+.game-layout .board-canvas-shell {
+  overflow: hidden;
+  padding: 4px;
+}
+
+.game-layout .board-canvas {
+  width: min(100%, calc((100dvh - 105px) * 0.996));
+  max-width: 100%;
+  max-height: 100%;
+}
+
+@media (max-width: 1050px) {
+  .game-layout .people-panel {
+    padding: 9px 8px 14px;
+  }
+
+  .game-layout .people-panel-header {
+    margin-bottom: 8px;
+  }
+
+  .game-layout .game-title-block {
+    padding-bottom: 7px;
+  }
+
+  .game-layout .suspects-heading {
+    padding: 8px 2px 6px;
+  }
+}
+
+@media (max-width: 760px) {
+  .game-layout {
+    grid-template-columns: minmax(150px, 27vw) minmax(0, 1fr) 58px;
+  }
+
+  .game-layout .suspect-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .game-layout .suspect-card {
+    display: flex;
+    grid-template-columns: none;
+  }
+
+  .game-layout .suspect-portrait {
+    grid-row: auto;
+    height: clamp(52px, 10vh, 86px);
+  }
+
+  .game-layout .suspect-clue {
+    height: clamp(28px, 5vh, 48px);
+  }
+
+  .game-layout .suspect-letter {
+    top: 3px;
+    right: 3px;
+    width: 17px;
+    height: 17px;
+    font-size: 7px;
+  }
+
+  .game-layout .game-wordmark strong {
+    font-size: 10px;
+  }
+
+  .game-layout .game-wordmark small,
+  .game-layout .game-title-block p,
+  .game-layout .suspects-heading p {
+    display: none;
+  }
+
+  .game-layout .game-title-block h1 {
+    font-size: 13px;
+  }
+
+  .game-layout .game-board-stage {
+    padding: 8px 5px;
+  }
+
+  .game-layout .board-stage-header h2 {
+    font-size: 16px;
+  }
+
+  .game-layout .stage-status span:last-child {
+    display: none;
+  }
+
+  .game-layout .tools-label,
+  .game-layout .tool-button small,
+  .game-layout .tools-stats {
+    font-size: 7px;
+  }
+
+  .game-layout .tool-button {
+    min-height: 44px;
+  }
+
+  .game-layout .tool-button > span {
+    font-size: 22px;
+  }
+}
+
+.game-layout .suspect-portrait img {
+  object-position: center center;
+}
+
+.game-layout .suspect-card-name {
+  position: absolute;
+  z-index: 1;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 4px 22px 4px 4px;
+  overflow: hidden;
+  color: #28231f;
+  background: rgba(255, 253, 246, 0.9);
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: clamp(9px, 0.8vw, 13px);
+  font-style: italic;
+  line-height: 1;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Each suspect card is one complete extracted image: portrait, name, and clue. */
+.game-layout .suspect-portrait {
+  height: auto;
+  aspect-ratio: 0.83;
+}
+
+.game-layout .suspect-portrait img {
+  object-fit: fill;
 }
