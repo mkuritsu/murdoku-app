@@ -870,6 +870,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           <div
             className="case-board-overlay"
             style={{
+              ...game.boardArea,
               gridTemplateColumns: `repeat(${game.size}, 1fr)`,
               gridTemplateRows: `repeat(${game.size}, 1fr)`,
             }}
