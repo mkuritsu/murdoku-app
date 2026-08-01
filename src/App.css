@@ -1367,3 +1367,33 @@
 .game-layout .case-tile.area-highlight.tile-locked:hover {
   background: transparent;
 }
+
+.card-status.difficulty-easy {
+  color: #2c8c61;
+  background: #dff5e8;
+  border-color: #68bd8d;
+}
+
+.card-status.difficulty-medium {
+  color: #8a691d;
+  background: #fff0bd;
+  border-color: #d9b759;
+}
+
+.card-status.difficulty-hard {
+  color: #b34d3f;
+  background: #ffe0d8;
+  border-color: #e68a79;
+}
+
+.card-status.difficulty-expert {
+  color: #8b50c7;
+  background: #f0dcff;
+  border-color: #bd76ff;
+}
+
+.card-status.difficulty-default {
+  color: #3d77a9;
+  background: #e0efff;
+  border-color: #76aee2;
+}

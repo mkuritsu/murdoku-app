@@ -30,6 +30,19 @@ type Person = {
 
 const HOLD_DURATION = 1050
 const HOLD_CIRCLE_DELAY = 200
+function difficultyTone(difficulty: string) {
+  const normalized = difficulty
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+
+  if (normalized.includes('facil')) return 'easy'
+  if (normalized.includes('medio') || normalized.includes('medium')) return 'medium'
+  if (normalized.includes('dificil') || normalized.includes('hard')) return 'hard'
+  if (normalized.includes('especialista') || normalized.includes('expert')) return 'expert'
+  return 'default'
+}
+
 function shuffle<T>(items: readonly T[]) {
   const shuffled = [...items]
 
@@ -1109,7 +1122,11 @@ function BoardLibrary() {
                   </span>
                 </div>
                 <div className="card-meta">
-                  <span className="card-status">{game.difficulty}</span>
+                  <span
+                    className={`card-status difficulty-${difficultyTone(game.difficulty)}`}
+                  >
+                    {game.difficulty}
+                  </span>
                   <span>{game.dimensions}</span>
                   <span>{game.suspects} suspects</span>
                 </div>
