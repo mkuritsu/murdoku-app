@@ -653,6 +653,14 @@
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--person-color) 30%, transparent), 2px 3px 0 rgba(71, 65, 62, 0.24);
 }
 
+.suspect-card:disabled {
+  cursor: not-allowed;
+}
+
+.suspect-card.placed {
+  filter: saturate(0.72);
+}
+
 .suspect-portrait {
   position: relative;
   display: block;

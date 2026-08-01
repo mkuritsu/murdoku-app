@@ -69,7 +69,7 @@ function createBoard(size: number) {
 
 type SavedGame = {
   people: Person[]
-  activePersonId: string
+  activePersonId: string | null
   board: Cell[]
 }
 
@@ -118,14 +118,32 @@ function readSavedGame(storageKey: string, boardSize: number) {
     ) {
       return null
     }
-    if (typeof parsed.activePersonId !== 'string') return null
-    if (!parsed.people.some((person) => person.id === parsed.activePersonId)) {
+    if (
+      parsed.activePersonId !== null &&
+      typeof parsed.activePersonId !== 'string'
+    ) {
+      return null
+    }
+    if (
+      parsed.activePersonId !== null &&
+      !parsed.people.some((person) => person.id === parsed.activePersonId)
+    ) {
       return null
     }
 
+    const placedPeople = new Set(
+      parsed.board.flatMap((cell) =>
+        cell.personId === null ? [] : [cell.personId],
+      ),
+    )
+
     return {
       people: parsed.people,
-      activePersonId: parsed.activePersonId,
+      activePersonId:
+        parsed.activePersonId !== null &&
+        placedPeople.has(parsed.activePersonId)
+          ? null
+          : parsed.activePersonId,
       board: parsed.board,
     } satisfies SavedGame
   } catch {
@@ -140,7 +158,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [people] = useState<Person[]>(
     () => savedGame?.people ?? createPeople(game),
   )
-  const [activePersonId, setActivePersonId] = useState(
+  const [activePersonId, setActivePersonId] = useState<string | null>(
     () => savedGame?.activePersonId ?? 'A',
   )
   const boardRef = useRef<Cell[]>([])
@@ -170,8 +188,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const holdAnimationFrame = useRef<number | null>(null)
   const dragStartBoard = useRef<Cell[] | null>(null)
 
-  const activePerson =
-    people.find((person) => person.id === activePersonId) ?? people[0]
+  const activePerson = people.find((person) => person.id === activePersonId)
 
   const { placedLabels, crossedTiles } = useMemo(
     () =>
@@ -424,7 +441,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   }
 
   function placePerson(index: number) {
-    if (!activePerson || boardRef.current[index]?.crossed) return
+    if (!activePerson || boardRef.current[index]?.crossed) return false
 
     const targetRow = Math.floor(index / game.size)
     const targetColumn = index % game.size
@@ -492,6 +509,8 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           : cell
       }),
     )
+    setActivePersonId(null)
+    return true
   }
 
   function removePlacedPerson(index: number) {
@@ -529,6 +548,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 
   function startPainting(event: PointerEvent<HTMLButtonElement>, index: number) {
     if (event.button !== 0 && event.button !== 2) return
+    if (event.button === 0 && !activePerson) return
 
     event.preventDefault()
     rightPersonHoldTriggered.current = false
@@ -657,6 +677,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       const placedPerson = people.find(
         (person) => person.id === cell.personId,
       )
+      const highlightColor = activePerson?.color ?? '#7d8981'
       const stateClass = cell.personId !== null
         ? 'tile-occupied'
         : cell.crossed
@@ -665,7 +686,9 @@ function GameBoard({ game }: { game: BoardDefinition }) {
             ? 'tile-filled'
             : ''
       const selectedClass =
-        cell.labels.includes(activePerson.id) || cell.personId === activePerson.id
+        activePerson !== undefined &&
+        (cell.labels.includes(activePerson.id) ||
+          cell.personId === activePerson.id)
           ? 'has-selected-label'
           : ''
       const lockedClass =
@@ -682,7 +705,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           type="button"
           className={`case-tile ${stateClass} ${selectedClass} ${lockedClass}`.trim()}
           style={{
-            '--highlight-color': activePerson.color,
+            '--highlight-color': highlightColor,
           } as CSSProperties}
           key={index}
           onPointerDown={(event) => startPainting(event, index)}
@@ -708,7 +731,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
               style={
                 {
                   '--hold-progress': `${holdProgress * 100}%`,
-                  '--highlight-color': activePerson.color,
+                  '--highlight-color': highlightColor,
                 } as CSSProperties
               }
               aria-hidden="true"
@@ -717,7 +740,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           {placedPerson ? (
             <span
               className={
-                placedPerson.id === activePerson.id
+                placedPerson.id === activePerson?.id
                   ? 'person-token selected-person-token'
                   : 'person-token'
               }
@@ -734,7 +757,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
               {labels.map((person) => (
                 <span
                   className={
-                    person.id === activePerson.id
+                    person.id === activePerson?.id
                       ? 'tile-label selected-label'
                       : 'tile-label'
                   }
@@ -786,7 +809,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 
         <div className="suspects-heading">
           <h2>Suspects</h2>
-          <p>Click to select · hold a tile to place</p>
+          <p>Click to select · hold a tile to place · placed suspects lock</p>
         </div>
 
         <div className="suspect-list" aria-label="Select a suspect">
@@ -800,7 +823,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
                 className={`suspect-card ${isActive ? 'active' : ''} ${isPlaced ? 'placed' : ''}`.trim()}
                 style={{ '--person-color': person.color } as CSSProperties}
                 key={person.id}
-                onClick={() => setActivePersonId(person.id)}
+                onClick={() => {
+                  if (!isPlaced) setActivePersonId(person.id)
+                }}
+                disabled={isPlaced}
                 aria-pressed={isActive}
                 aria-label={`Select ${person.name}, label ${person.id}`}
               >
@@ -839,17 +865,19 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           <div className="stage-status" aria-live="polite">
             <span
               className="stage-person-dot"
-              style={{ backgroundColor: activePerson.color }}
+              style={{ backgroundColor: activePerson?.color ?? '#7d8981' }}
             />
-            <strong>{activePerson.name}</strong>
+            <strong>{activePerson?.name ?? 'No suspect selected'}</strong>
             <span>
               {isDragging
                 ? paintingMode === 'cross'
                   ? 'Painting crosses…'
                   : 'Painting labels…'
-                : placedPeople.has(activePerson.id)
-                  ? 'Placed · hold to move'
-                  : 'Selected'}
+                : activePerson
+                  ? placedPeople.has(activePerson.id)
+                    ? 'Placed · hold to move'
+                    : 'Selected'
+                  : 'Select an available suspect'}
             </span>
           </div>
         </div>
