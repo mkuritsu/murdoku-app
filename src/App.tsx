@@ -85,6 +85,8 @@ type SavedGame = {
   solved: boolean
 }
 
+type CheckResult = 'correct' | 'incorrect'
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
@@ -176,6 +178,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [solved, setSolved] = useState(
     () => savedGame?.solved ?? game.solved === true,
   )
+  const [checkResult, setCheckResult] = useState<CheckResult | null>(null)
   const boardRef = useRef<Cell[]>([])
   const [board, setBoard] = useState<Cell[]>(() => {
     const initialBoard = savedGame?.board ?? createBoard(game.size)
@@ -223,6 +226,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       ),
     [board],
   )
+  useEffect(() => {
+    setCheckResult(null)
+  }, [board])
+
   useEffect(() => {
     try {
       window.localStorage.setItem(
@@ -683,6 +690,20 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     setSolved((currentSolved) => !currentSolved)
   }
 
+  function checkSolution() {
+    if (!game.solution || placedPeople.size !== people.length) return
+
+    const positions = new Map<string, number>()
+    board.forEach((cell, index) => {
+      if (cell.personId !== null) positions.set(cell.personId, index)
+    })
+
+    const isCorrect = people.every(
+      (person) => positions.get(person.id) === game.solution?.[person.id],
+    )
+    setCheckResult(isCorrect ? 'correct' : 'incorrect')
+  }
+
   function renderTiles() {
     return board.map((cell, index) => {
       const row = Math.floor(index / game.size) + 1
@@ -958,6 +979,27 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           </span>
           <small>{solved ? 'Solved' : 'Mark solved'}</small>
         </button>
+        {game.solution && placedPeople.size === people.length && (
+          <>
+            <button
+              type="button"
+              className="tool-button check-tool"
+              onClick={checkSolution}
+              title="Check the solution"
+            >
+              <span aria-hidden="true">✓</span>
+              <small>Check</small>
+            </button>
+            {checkResult && (
+              <span
+                className={`check-result check-result-${checkResult}`}
+                role="status"
+              >
+                {checkResult === 'correct' ? 'Correct!' : 'Not correct'}
+              </span>
+            )}
+          </>
+        )}
         <div className="tools-spacer" />
         <div className="tools-stats" aria-live="polite">
           <strong>{placedPeople.size}</strong>

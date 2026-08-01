@@ -1434,3 +1434,30 @@
   height: 100%;
   object-fit: fill;
 }
+
+.check-tool {
+  color: #377b4a;
+  border-color: #5ea56b;
+  background: #e5f2e5;
+}
+
+.check-tool:hover:not(:disabled) {
+  color: #276238;
+  border-color: #377b4a;
+}
+
+.check-result {
+  display: block;
+  padding: 1px 0;
+  font-size: 8px;
+  font-weight: 850;
+  text-align: center;
+}
+
+.check-result-correct {
+  color: #377b4a;
+}
+
+.check-result-incorrect {
+  color: #b34d3f;
+}

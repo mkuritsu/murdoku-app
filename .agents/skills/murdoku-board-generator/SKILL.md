@@ -1,6 +1,6 @@
 ---
 name: murdoku-board-generator
-description: Generate and register a playable Murdoku game board from a local PDF or image. Extract the board artwork and one combined suspect/clue image per person into local assets, then create the board-specific TypeScript definition required by the SPA.
+description: Generate and register a playable Murdoku game board from a local PDF or image, optionally using a solution PDF. Extract the board artwork, object legends, and one combined suspect/clue image per person into local assets, then create the board-specific TypeScript definition required by the SPA.
 compatibility: Requires the repository's pnpm toolchain. PDF sources should have Poppler utilities (pdfinfo, pdftoppm, and pdftotext) available; image inspection can use Python/Pillow when available.
 ---
 
@@ -18,7 +18,8 @@ Accept a local source path, usually a PDF or PNG/JPEG, plus any metadata the use
 - printed difficulty;
 - optional Note/Nota text;
 - people names and their label IDs;
-- optional theme, status, and solved state.
+- optional theme, status, and solved state;
+- an optional solution PDF containing the letter positions for each person.
 
 If the source does not make the people order or grid dimensions unambiguous, inspect it and ask before generating incorrect data. Do not invent suspect names when they can be read from the source.
 
@@ -64,6 +65,9 @@ export const redBoard = {
   note: 'O lago pode ser ocupado.',
   status: 'DIFÍCIL',
   theme: 'green',
+  solution: {
+    A: 14,
+  },
   storageKey: 'murdoku-grid-game-state-v1-red-board',
   people,
 } satisfies BoardDefinition
@@ -110,6 +114,8 @@ For an image source, record its dimensions with `file` or Pillow. Use the image-
 
 Do not add `/tmp` artifacts to the repository.
 
+If a solution PDF is supplied, render it separately at the same resolution. Locate each person's letter in the solution grid and record its zero-based row-major cell index (`row * size + column`). The solution PDF is an input for extraction only; do not ship the PDF or add a PDF reference to the app.
+
 ### 2. Extract the board artwork
 
 Measure the outer board rectangle in the rendered full-page image as `(x, y, width, height)`. Crop that rectangle into:
@@ -152,9 +158,10 @@ Create `src/boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-s
 - people IDs/names;
 - combined suspect-card asset paths;
 - difficulty, optional note, and theme/status metadata;
-- unique storage key.
+- unique storage key;
+- optional solution mapping from each person ID to its zero-based cell index.
 
-Do not add board-specific conditionals, portrait paths, names, crop coordinates, or PDF references to `src/App.tsx`.
+Do not add board-specific conditionals, portrait paths, names, crop coordinates, solution logic, or PDF references to `src/App.tsx`. The generic page shows a `Check` button after every person is placed when `solution` is present.
 
 ### 6. Register and verify
 
@@ -171,7 +178,9 @@ Verify manually:
 - `/<slug>` shows the extracted board only, not the complete PDF;
 - the board is large and centered in the gameplay area;
 - any source note appears as a warning bubble above the suspect cards;
-- both object legend images appear in the tools panel;
+- both object legend images appear above the board;
+- when a solution was supplied, placing every suspect reveals the `Check` button;
+- `Check` reports the correct result for the extracted solution and rejects an incorrect placement;
 - every extracted suspect card selects the expected person;
 - labels, crosses, person placement, undo, and localStorage work;
 - refreshing the new route retains its state;
