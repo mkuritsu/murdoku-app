@@ -68,8 +68,20 @@ function createPeople(board: BoardDefinition) {
   }))
 }
 
-function createBoard(size: number) {
-  return Array.from({ length: size * size }, () => ({
+function boardRows(board: BoardDefinition) {
+  return board.rows ?? board.size
+}
+
+function boardColumns(board: BoardDefinition) {
+  return board.columns ?? board.size
+}
+
+function boardCellCount(board: BoardDefinition) {
+  return boardRows(board) * boardColumns(board)
+}
+
+function createBoard(rows: number, columns = rows) {
+  return Array.from({ length: rows * columns }, () => ({
     labels: [],
     crossed: false,
     manualCrossed: false,
@@ -114,7 +126,7 @@ function isCell(value: unknown): value is Cell {
   )
 }
 
-function readSavedGame(storageKey: string, boardSize: number) {
+function readSavedGame(storageKey: string, boardCellCount: number) {
   try {
     const saved = window.localStorage.getItem(storageKey)
     if (saved === null) return null
@@ -126,7 +138,7 @@ function readSavedGame(storageKey: string, boardSize: number) {
     }
     if (
       !Array.isArray(parsed.board) ||
-      parsed.board.length !== boardSize * boardSize ||
+      parsed.board.length !== boardCellCount ||
       !parsed.board.every(isCell)
     ) {
       return null
@@ -167,7 +179,7 @@ function readSavedGame(storageKey: string, boardSize: number) {
 
 function GameBoard({ game }: { game: BoardDefinition }) {
   const [savedGame] = useState<SavedGame | null>(() =>
-    readSavedGame(game.storageKey, game.size),
+    readSavedGame(game.storageKey, boardCellCount(game)),
   )
   const [people] = useState<Person[]>(
     () => savedGame?.people ?? createPeople(game),
@@ -181,7 +193,8 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [checkResult, setCheckResult] = useState<CheckResult | null>(null)
   const boardRef = useRef<Cell[]>([])
   const [board, setBoard] = useState<Cell[]>(() => {
-    const initialBoard = savedGame?.board ?? createBoard(game.size)
+    const initialBoard =
+      savedGame?.board ?? createBoard(boardRows(game), boardColumns(game))
     boardRef.current = initialBoard
     return initialBoard
   })
@@ -472,13 +485,14 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   function placePerson(index: number) {
     if (!activePerson || boardRef.current[index]?.crossed) return false
 
-    const targetRow = Math.floor(index / game.size)
-    const targetColumn = index % game.size
+    const columns = boardColumns(game)
+    const targetRow = Math.floor(index / columns)
+    const targetColumn = index % columns
 
     updateBoard((currentBoard) =>
       currentBoard.map((cell, cellIndex) => {
-        const row = Math.floor(cellIndex / game.size)
-        const column = cellIndex % game.size
+        const row = Math.floor(cellIndex / columns)
+        const column = cellIndex % columns
         const isTarget = cellIndex === index
         const isSameLine = row === targetRow || column === targetColumn
         const isOldPosition = cell.personId === activePerson.id
@@ -693,7 +707,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   }
 
   function clearBoard() {
-    updateBoard(() => createBoard(game.size))
+    updateBoard(() => createBoard(boardRows(game), boardColumns(game)))
   }
 
   function toggleSolved() {
@@ -717,8 +731,9 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 
   function renderTiles() {
     return board.map((cell, index) => {
-      const row = Math.floor(index / game.size) + 1
-      const column = (index % game.size) + 1
+      const columns = boardColumns(game)
+      const row = Math.floor(index / columns) + 1
+      const column = (index % columns) + 1
       const labels = people.filter((person) =>
         cell.labels.includes(person.id),
       )
@@ -928,7 +943,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
         </div>
 
         <div className="board-canvas-shell">
-          <div className="board-canvas">
+          <div
+            className="board-canvas"
+            style={{ aspectRatio: `${boardColumns(game)} / ${boardRows(game)}` }}
+          >
             <img
               className="board-image"
               src={game.boardImage}
@@ -943,8 +961,8 @@ function GameBoard({ game }: { game: BoardDefinition }) {
                 width: '100%',
                 height: '100%',
                 aspectRatio: 'auto',
-                gridTemplateColumns: `repeat(${game.size}, 1fr)`,
-                gridTemplateRows: `repeat(${game.size}, 1fr)`,
+                gridTemplateColumns: `repeat(${boardColumns(game)}, 1fr)`,
+                gridTemplateRows: `repeat(${boardRows(game)}, 1fr)`,
               }}
               aria-label={`Interactive ${game.title} game board`}
               onPointerUp={() => finishPainting(null)}
@@ -1032,7 +1050,7 @@ function BoardLibrary() {
   const [completedBoards] = useState(() =>
     new Set(
       boardDefinitions
-        .filter((board) => readSavedGame(board.storageKey, board.size)?.solved)
+        .filter((board) => readSavedGame(board.storageKey, boardCellCount(board))?.solved)
         .map((board) => board.slug),
     ),
   )
