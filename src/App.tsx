@@ -231,6 +231,16 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   }, [board])
 
   useEffect(() => {
+    if (checkResult === null) return
+
+    const timeout = window.setTimeout(() => {
+      setCheckResult(null)
+    }, 1800)
+
+    return () => window.clearTimeout(timeout)
+  }, [checkResult])
+
+  useEffect(() => {
     try {
       window.localStorage.setItem(
         game.storageKey,
@@ -701,6 +711,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     const isCorrect = people.every(
       (person) => positions.get(person.id) === game.solution?.[person.id],
     )
+    if (isCorrect) setSolved(true)
     setCheckResult(isCorrect ? 'correct' : 'incorrect')
   }
 
@@ -979,26 +990,17 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           </span>
           <small>{solved ? 'Solved' : 'Mark solved'}</small>
         </button>
-        {game.solution && placedPeople.size === people.length && (
-          <>
-            <button
-              type="button"
-              className="tool-button check-tool"
-              onClick={checkSolution}
-              title="Check the solution"
-            >
-              <span aria-hidden="true">✓</span>
-              <small>Check</small>
-            </button>
-            {checkResult && (
-              <span
-                className={`check-result check-result-${checkResult}`}
-                role="status"
-              >
-                {checkResult === 'correct' ? 'Correct!' : 'Not correct'}
-              </span>
-            )}
-          </>
+        {game.solution && (
+          <button
+            type="button"
+            className="tool-button check-tool"
+            onClick={checkSolution}
+            disabled={placedPeople.size !== people.length}
+            title="Check the solution"
+          >
+            <span aria-hidden="true">✓</span>
+            <small>Check</small>
+          </button>
         )}
         <div className="tools-spacer" />
         <div className="tools-stats" aria-live="polite">
@@ -1010,6 +1012,17 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           <span>crossed</span>
         </div>
       </aside>
+      {checkResult && (
+        <div
+          className={`solution-result-overlay solution-result-${checkResult}`}
+          role="status"
+          aria-live="assertive"
+        >
+          <div className="solution-result-card">
+            <span>{checkResult === 'correct' ? 'CORRECT' : 'INCORRECT'}</span>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
