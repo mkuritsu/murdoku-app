@@ -1131,3 +1131,31 @@
 .game-layout .suspect-portrait img {
   object-fit: fill;
 }
+
+.solved-tool .solved-checkbox {
+  display: grid;
+  width: 25px;
+  height: 25px;
+  place-items: center;
+  color: transparent;
+  border: 2px solid #8e8880;
+  border-radius: 5px;
+  font-size: 17px;
+  line-height: 1;
+}
+
+.solved-tool.checked {
+  color: #387b4a;
+  background: #e5f2e5;
+  border-color: #579a64;
+}
+
+.solved-tool.checked .solved-checkbox {
+  color: #fff;
+  background: #579a64;
+  border-color: #579a64;
+}
+
+.board-card.is-solved {
+  border-color: #79a87d;
+}

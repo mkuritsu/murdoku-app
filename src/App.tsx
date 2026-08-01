@@ -69,6 +69,7 @@ type SavedGame = {
   people: Person[]
   activePersonId: string | null
   board: Cell[]
+  solved: boolean
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -142,6 +143,7 @@ function readSavedGame(storageKey: string, boardSize: number) {
           ? null
           : parsed.activePersonId,
       board: parsed.board,
+      solved: parsed.solved === true,
     } satisfies SavedGame
   } catch {
     return null
@@ -157,6 +159,9 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   )
   const [activePersonId, setActivePersonId] = useState<string | null>(
     () => savedGame?.activePersonId ?? 'A',
+  )
+  const [solved, setSolved] = useState(
+    () => savedGame?.solved ?? game.solved === true,
   )
   const boardRef = useRef<Cell[]>([])
   const [board, setBoard] = useState<Cell[]>(() => {
@@ -212,12 +217,12 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     try {
       window.localStorage.setItem(
         game.storageKey,
-        JSON.stringify({ people, activePersonId, board } satisfies SavedGame),
+        JSON.stringify({ people, activePersonId, board, solved } satisfies SavedGame),
       )
     } catch {
       // Local storage can be unavailable or full; the in-memory board still works.
     }
-  }, [game.storageKey, people, activePersonId, board])
+  }, [game.storageKey, people, activePersonId, board, solved])
 
   function clearLongPressTimer() {
     if (longPressTimer.current !== null) {
@@ -664,6 +669,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     updateBoard(() => createBoard(game.size))
   }
 
+  function toggleSolved() {
+    setSolved((currentSolved) => !currentSolved)
+  }
+
   function renderTiles() {
     return board.map((cell, index) => {
       const row = Math.floor(index / game.size) + 1
@@ -925,6 +934,18 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           <span aria-hidden="true">↶</span>
           <small>Undo</small>
         </button>
+        <button
+          type="button"
+          className={`tool-button solved-tool ${solved ? 'checked' : ''}`.trim()}
+          onClick={toggleSolved}
+          aria-pressed={solved}
+          title="Mark this board as solved"
+        >
+          <span className="solved-checkbox" aria-hidden="true">
+            {solved ? '✓' : ''}
+          </span>
+          <small>{solved ? 'Solved' : 'Mark solved'}</small>
+        </button>
         <div className="tools-spacer" />
         <div className="tools-stats" aria-live="polite">
           <strong>{placedPeople.size}</strong>
@@ -940,6 +961,14 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 }
 
 function BoardLibrary() {
+  const [completedBoards] = useState(() =>
+    new Set(
+      boardDefinitions
+        .filter((board) => readSavedGame(board.storageKey, board.size)?.solved)
+        .map((board) => board.slug),
+    ),
+  )
+
   return (
     <div className="library-page">
       <header className="library-header">
@@ -978,12 +1007,15 @@ function BoardLibrary() {
         </section>
 
         <section className="board-library" aria-label="Game boards">
-          {boardDefinitions.map((game) => (
-            <Link
-              className={`board-card board-card-${game.theme}`}
-              to={`/${game.slug}`}
-              key={game.slug}
-            >
+          {boardDefinitions.map((game) => {
+            const isSolved = completedBoards.has(game.slug) || game.solved === true
+
+            return (
+              <Link
+                className={`board-card board-card-${game.theme} ${isSolved ? 'is-solved' : ''}`.trim()}
+                to={`/${game.slug}`}
+                key={game.slug}
+              >
               <span className="card-pin" aria-hidden="true" />
               <div className="card-preview">
                 <img
@@ -993,7 +1025,7 @@ function BoardLibrary() {
                 />
                 <span className="card-tape card-tape-left" aria-hidden="true" />
                 <span className="card-tape card-tape-right" aria-hidden="true" />
-                {game.solved && (
+                {isSolved && (
                   <span className="solved-stamp" aria-label="Solved">
                     CASE
                     <br />
@@ -1013,14 +1045,15 @@ function BoardLibrary() {
                   <span>{game.dimensions}</span>
                   <span>{game.suspects} suspects</span>
                 </div>
-                {game.solved ? (
-                  <span className="solved-time">↻ 1:00:18</span>
+                {isSolved ? (
+                  <span className="solved-time">✓ SOLVED</span>
                 ) : (
                   <span className="card-open">OPEN CASE</span>
                 )}
               </div>
             </Link>
-          ))}
+          )
+          })}
         </section>
       </main>
 
