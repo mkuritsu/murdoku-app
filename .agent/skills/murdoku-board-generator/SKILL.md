@@ -14,7 +14,7 @@ Accept a local source path, usually a PDF or PNG/JPEG, plus any metadata the use
 
 - a slug, such as `red-board`;
 - display title and subtitle;
-- grid dimensions;
+- grid dimensions and named areas;
 - printed difficulty;
 - optional Note/Nota text;
 - people names and their label IDs;
@@ -60,6 +60,9 @@ export const redBoard = {
   note: 'O lago pode ser ocupado.',
   status: 'DIFÍCIL',
   theme: 'green',
+  areas: [
+    { id: 'garden', name: 'Jardim', cells: [0, 1, 12, 13] },
+  ],
   storageKey: 'murdoku-grid-game-state-v1-red-board',
   people,
 } satisfies BoardDefinition
@@ -120,7 +123,11 @@ The generic gameplay UI places its interactive grid over the entire extracted bo
 
 For a square board, set `size` to the number of rows/columns. If a new source is rectangular, do not silently use the larger dimension; extend `BoardDefinition` and the generic game component to use `rows`/`columns` first, then generate the definition.
 
-### 3. Capture note and metadata
+### 3. Capture areas, note, and metadata
+
+Measure the board's visible room/area boundaries and map each tile to its named area. Use the printed white area labels as names. The area cell lists must cover the complete board without overlap so hovering any tile produces one unambiguous highlight.
+
+Define every named area in `areas`. Each area's `cells` array contains zero-based tile indexes in row-major order (`row * size + column`). Assign every tile to exactly one area. The generic game page uses these definitions to draw a blue inner outline around the whole area while hovering a tile and to show the area name beside the active suspect.
 
 If the source contains a `Note` or `Nota`, copy only its note text into the board definition's optional `note` field. The generic gameplay page renders it as a warning bubble above the suspect cards. Also set `difficulty` from the printed source value instead of guessing from the board theme.
 

@@ -1321,3 +1321,43 @@
 .solved-filter input:checked + .filter-toggle > span {
   transform: translateX(16px);
 }
+
+.game-layout .case-tile.area-highlight {
+  background: rgba(74, 166, 245, 0.12);
+}
+
+.game-layout .case-tile.area-highlight:hover,
+.game-layout .case-tile.area-highlight.tile-locked:hover {
+  background: rgba(74, 166, 245, 0.2);
+}
+
+.game-layout .case-tile.area-edge-top {
+  border-top: 3px solid #4aa6f5;
+}
+
+.game-layout .case-tile.area-edge-right {
+  border-right: 3px solid #4aa6f5;
+}
+
+.game-layout .case-tile.area-edge-bottom {
+  border-bottom: 3px solid #4aa6f5;
+}
+
+.game-layout .case-tile.area-edge-left {
+  border-left: 3px solid #4aa6f5;
+}
+
+.hovered-area-name {
+  color: #347eb7;
+  font-weight: 800;
+}
+
+.game-layout .case-tile,
+.game-layout .case-tile.tile-locked {
+  cursor: pointer;
+}
+
+.game-layout .case-tile,
+.game-layout .case-tile.tile-locked {
+  cursor: default;
+}

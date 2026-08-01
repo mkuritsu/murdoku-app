@@ -173,6 +173,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [canUndo, setCanUndo] = useState(false)
   const [holdIndex, setHoldIndex] = useState<number | null>(null)
   const [holdProgress, setHoldProgress] = useState(0)
+  const [hoveredCell, setHoveredCell] = useState<number | null>(null)
   const [isDragging, setIsDragging] = useState(false)
   const [paintingMode, setPaintingMode] = useState<'label' | 'cross' | null>(
     null,
@@ -211,6 +212,17 @@ function GameBoard({ game }: { game: BoardDefinition }) {
         ),
       ),
     [board],
+  )
+  const hoveredArea = useMemo(
+    () =>
+      game.areas.find((area) =>
+        hoveredCell === null ? false : area.cells.includes(hoveredCell),
+      ),
+    [game.areas, hoveredCell],
+  )
+  const hoveredAreaCells = useMemo(
+    () => new Set(hoveredArea?.cells ?? []),
+    [hoveredArea],
   )
 
   useEffect(() => {
@@ -699,6 +711,22 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           : ''
       const lockedClass =
         cell.lockedByPerson.length > 0 ? 'tile-locked' : ''
+      const isAreaHighlighted = hoveredAreaCells.has(index)
+      const areaClasses = isAreaHighlighted
+        ? [
+            'area-highlight',
+            hoveredAreaCells.has(index - game.size) ? '' : 'area-edge-top',
+            hoveredAreaCells.has(index + game.size) ? '' : 'area-edge-bottom',
+            index % game.size !== 0 && hoveredAreaCells.has(index - 1)
+              ? ''
+              : 'area-edge-left',
+            (index + 1) % game.size !== 0 && hoveredAreaCells.has(index + 1)
+              ? ''
+              : 'area-edge-right',
+          ]
+            .filter(Boolean)
+            .join(' ')
+        : ''
       const densityClass =
         labels.length >= 10
           ? 'labels-10-plus'
@@ -709,13 +737,16 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       return (
         <button
           type="button"
-          className={`case-tile ${stateClass} ${selectedClass} ${lockedClass}`.trim()}
+          className={`case-tile ${stateClass} ${selectedClass} ${lockedClass} ${areaClasses}`.trim()}
           style={{
             '--highlight-color': highlightColor,
           } as CSSProperties}
           key={index}
           onPointerDown={(event) => startPainting(event, index)}
-          onPointerEnter={() => paintTile(index)}
+          onPointerEnter={() => {
+            setHoveredCell(index)
+            paintTile(index)
+          }}
           onPointerUp={() => finishPainting(index)}
           onPointerCancel={() => finishPainting(null)}
           onClick={(event) => handleTileClick(event, index)}
@@ -729,7 +760,6 @@ function GameBoard({ game }: { game: BoardDefinition }) {
                   ? `, labels ${labels.map((person) => person.id).join(', ')}`
                   : ', empty'
           }`}
-          title="Click to toggle · hold to place person · right-click to cross or remove person"
         >
           {holdIndex === index && (
             <span
@@ -890,6 +920,11 @@ function GameBoard({ game }: { game: BoardDefinition }) {
                     : 'Selected'
                   : 'Select an available suspect'}
             </span>
+            {hoveredArea && (
+              <span className="hovered-area-name">
+                · {hoveredArea.name}
+              </span>
+            )}
           </div>
         </div>
 
@@ -915,7 +950,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
               aria-label={`Interactive ${game.title} game board`}
               onPointerUp={() => finishPainting(null)}
               onPointerCancel={() => finishPainting(null)}
-              onPointerLeave={() => finishPainting(null)}
+              onPointerLeave={() => {
+                finishPainting(null)
+                setHoveredCell(null)
+              }}
             >
               {renderTiles()}
             </div>
