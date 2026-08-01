@@ -1,5 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, PointerEvent } from 'react'
+import {
+  BrowserRouter,
+  Link,
+  Navigate,
+  Route,
+  Routes,
+  useParams,
+} from 'react-router-dom'
 import './App.css'
 
 type Cell = {
@@ -21,6 +29,20 @@ type HitArea = {
   top: string
   width: string
   height: string
+}
+
+type GameBoardDefinition = {
+  slug: string
+  title: string
+  subtitle: string
+  image: string
+  previewPosition: string
+  dimensions: string
+  suspects: number
+  status: string
+  theme: 'green' | 'blue' | 'gold'
+  solved?: boolean
+  storageKey: string
 }
 
 const BOARD_SIZE = 12
@@ -71,6 +93,46 @@ const PDF_PEOPLE_HIT_AREAS: HitArea[] = [
   { left: '14.7%', top: '69.8%', width: '9.0%', height: '13.6%' },
   { left: '27.6%', top: '65.8%', width: '9.3%', height: '13.7%' },
   { left: '40.4%', top: '69.4%', width: '9.3%', height: '13.7%' },
+]
+
+const BOARD_GAMES: GameBoardDefinition[] = [
+  {
+    slug: 'green-board',
+    title: 'O Jardim Botânico',
+    subtitle: 'The Botanical Garden',
+    image: '/botanical-garden-board.png',
+    previewPosition: '72% center',
+    dimensions: '12×12',
+    suspects: 12,
+    status: 'ESPECIALISTA',
+    theme: 'green',
+    storageKey: STORAGE_KEY,
+  },
+  {
+    slug: 'main-street',
+    title: 'Rua Principal',
+    subtitle: 'Main Street',
+    image: '/botanical-garden-board.png',
+    previewPosition: '58% center',
+    dimensions: '12×12',
+    suspects: 12,
+    status: 'ESPECIALISTA',
+    theme: 'blue',
+    storageKey: `${STORAGE_KEY}-main-street`,
+  },
+  {
+    slug: 'zoo-board',
+    title: 'O zoológico',
+    subtitle: 'The Zoo',
+    image: '/botanical-garden-board.png',
+    previewPosition: '90% center',
+    dimensions: '12×12',
+    suspects: 12,
+    status: 'ESPECIALISTA',
+    theme: 'gold',
+    solved: true,
+    storageKey: `${STORAGE_KEY}-zoo-board`,
+  },
 ]
 
 function personId(index: number) {
@@ -152,9 +214,9 @@ function isCell(value: unknown): value is Cell {
   )
 }
 
-function readSavedGame() {
+function readSavedGame(storageKey: string) {
   try {
-    const saved = window.localStorage.getItem(STORAGE_KEY)
+    const saved = window.localStorage.getItem(storageKey)
     if (saved === null) return null
 
     const parsed: unknown = JSON.parse(saved)
@@ -184,8 +246,10 @@ function readSavedGame() {
   }
 }
 
-function App() {
-  const [savedGame] = useState<SavedGame | null>(readSavedGame)
+function GameBoard({ game }: { game: GameBoardDefinition }) {
+  const [savedGame] = useState<SavedGame | null>(() =>
+    readSavedGame(game.storageKey),
+  )
   const [people] = useState<Person[]>(
     () => savedGame?.people ?? createPeople(),
   )
@@ -246,13 +310,13 @@ function App() {
   useEffect(() => {
     try {
       window.localStorage.setItem(
-        STORAGE_KEY,
+        game.storageKey,
         JSON.stringify({ people, activePersonId, board } satisfies SavedGame),
       )
     } catch {
       // Local storage can be unavailable or full; the in-memory board still works.
     }
-  }, [people, activePersonId, board])
+  }, [game.storageKey, people, activePersonId, board])
 
   function clearLongPressTimer() {
     if (longPressTimer.current !== null) {
@@ -815,7 +879,7 @@ function App() {
           </span>
           <span>
             <strong>MURDOKU</strong>
-            <small>THE BOTANICAL GARDEN</small>
+            <small>{game.title}</small>
           </span>
         </div>
 
@@ -860,6 +924,11 @@ function App() {
         </div>
       </aside>
 
+      <Link className="game-back-button" to="/">
+        <span aria-hidden="true">←</span>
+        <span>All boards</span>
+      </Link>
+
       <main
         className="case-viewport"
         onPointerUp={() => finishPainting(null)}
@@ -868,8 +937,8 @@ function App() {
         <div className="case-canvas">
           <img
             className="case-sheet-image"
-            src="/botanical-garden-board.png"
-            alt="The Botanical Garden game board and suspect list"
+            src={game.image}
+            alt={`${game.title} game board and suspect list`}
             draggable="false"
           />
 
@@ -923,7 +992,7 @@ function App() {
               gridTemplateColumns: `repeat(${BOARD_SIZE}, 1fr)`,
               gridTemplateRows: `repeat(${BOARD_SIZE}, 1fr)`,
             }}
-            aria-label="Interactive Botanical Garden game board"
+            aria-label={`Interactive ${game.title} game board`}
             onPointerUp={() => finishPainting(null)}
             onPointerCancel={() => finishPainting(null)}
             onPointerLeave={() => finishPainting(null)}
@@ -934,6 +1003,119 @@ function App() {
       </main>
 
     </div>
+  )
+}
+
+function BoardLibrary() {
+  return (
+    <div className="library-page">
+      <header className="library-header">
+        <Link className="library-brand" to="/" aria-label="Murdoku home">
+          <span className="brand-mark" aria-hidden="true">
+            <span />
+            <span />
+            <span />
+            <span />
+          </span>
+          <span>
+            <strong>MURDOKU</strong>
+            <small>CASE FILES</small>
+          </span>
+        </Link>
+        <div className="library-header-note">
+          <span className="library-dot" />
+          <span>Choose your board</span>
+        </div>
+      </header>
+
+      <main className="library-main">
+        <section className="library-intro">
+          <div>
+            <p className="library-kicker">YOUR CASE FILES</p>
+            <h1>
+              Pick a board.
+              <br />
+              <em>Start solving.</em>
+            </h1>
+          </div>
+          <p>
+            Choose a case to open its board. Every game keeps its own clues,
+            placements, and progress right here in your browser.
+          </p>
+        </section>
+
+        <section className="board-library" aria-label="Game boards">
+          {BOARD_GAMES.map((game) => (
+            <Link
+              className={`board-card board-card-${game.theme}`}
+              to={`/${game.slug}`}
+              key={game.slug}
+            >
+              <span className="card-pin" aria-hidden="true" />
+              <div className="card-preview">
+                <img
+                  src={game.image}
+                  alt=""
+                  style={{ objectPosition: game.previewPosition }}
+                />
+                <span className="card-tape card-tape-left" aria-hidden="true" />
+                <span className="card-tape card-tape-right" aria-hidden="true" />
+                {game.solved && (
+                  <span className="solved-stamp" aria-label="Solved">
+                    CASE
+                    <br />
+                    SOLVED
+                  </span>
+                )}
+              </div>
+              <div className="card-content">
+                <div className="card-title-row">
+                  <h2>{game.title}</h2>
+                  <span className="card-arrow" aria-hidden="true">
+                    ↗
+                  </span>
+                </div>
+                <div className="card-meta">
+                  <span className="card-status">{game.status}</span>
+                  <span>{game.dimensions}</span>
+                  <span>{game.suspects} suspects</span>
+                </div>
+                {game.solved ? (
+                  <span className="solved-time">↻ 1:00:18</span>
+                ) : (
+                  <span className="card-open">OPEN CASE</span>
+                )}
+              </div>
+            </Link>
+          ))}
+        </section>
+      </main>
+
+      <footer className="library-footer">
+        <span>MURDOKU / CASE FILES</span>
+        <span>Local games · No account needed</span>
+      </footer>
+    </div>
+  )
+}
+
+function BoardRoute() {
+  const { boardSlug } = useParams()
+  const game = BOARD_GAMES.find((board) => board.slug === boardSlug)
+
+  if (!game) return <Navigate to="/" replace />
+  return <GameBoard key={game.slug} game={game} />
+}
+
+function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<BoardLibrary />} />
+        <Route path="/:boardSlug" element={<BoardRoute />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
   )
 }
 
