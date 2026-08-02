@@ -1096,13 +1096,20 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 
         if (cell.crossed) {
           context.strokeStyle = '#111817'
-          context.lineWidth = Math.max(2, Math.min(3, tileWidth * 0.045))
+          context.lineWidth = Math.max(6, Math.min(9, tileWidth * 0.135))
           context.lineCap = 'round'
+          const crossPadding = 2 + context.lineWidth / 2
           context.beginPath()
-          context.moveTo(tileX + tileWidth * 0.22, tileY + tileHeight * 0.22)
-          context.lineTo(tileX + tileWidth * 0.78, tileY + tileHeight * 0.78)
-          context.moveTo(tileX + tileWidth * 0.78, tileY + tileHeight * 0.22)
-          context.lineTo(tileX + tileWidth * 0.22, tileY + tileHeight * 0.78)
+          context.moveTo(tileX + crossPadding, tileY + crossPadding)
+          context.lineTo(
+            tileX + tileWidth - crossPadding,
+            tileY + tileHeight - crossPadding,
+          )
+          context.moveTo(
+            tileX + tileWidth - crossPadding,
+            tileY + crossPadding,
+          )
+          context.lineTo(tileX + crossPadding, tileY + tileHeight - crossPadding)
           context.stroke()
           context.lineCap = 'butt'
         } else if (cell.personId !== null) {
