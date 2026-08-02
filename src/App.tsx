@@ -252,7 +252,9 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const latestGameRef = useRef({ people, activePersonId, board, solved })
   latestGameRef.current = { people, activePersonId, board, solved }
   const historyRef = useRef<Cell[][]>([])
+  const redoHistoryRef = useRef<Cell[][]>([])
   const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
   const [holdIndex, setHoldIndex] = useState<number | null>(null)
   const [holdProgress, setHoldProgress] = useState(0)
   const [, setIsDragging] = useState(false)
@@ -515,7 +517,9 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 
   function recordBoardSnapshot(snapshot: Cell[]) {
     historyRef.current = [...historyRef.current, snapshot].slice(-100)
+    redoHistoryRef.current = []
     setCanUndo(true)
+    setCanRedo(false)
   }
 
   function updateBoard(
@@ -535,11 +539,29 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     const previousBoard = historyRef.current.at(-1)
     if (!previousBoard) return
 
+    redoHistoryRef.current = [
+      ...redoHistoryRef.current,
+      boardRef.current,
+    ].slice(-100)
     historyRef.current = historyRef.current.slice(0, -1)
     boardRef.current = previousBoard
     setBoard(previousBoard)
     setCanUndo(historyRef.current.length > 0)
+    setCanRedo(true)
     persistSavedGame(timerElapsedRef.current, { board: previousBoard })
+  }
+
+  function redoLastAction() {
+    const nextBoard = redoHistoryRef.current.at(-1)
+    if (!nextBoard) return
+
+    historyRef.current = [...historyRef.current, boardRef.current].slice(-100)
+    redoHistoryRef.current = redoHistoryRef.current.slice(0, -1)
+    boardRef.current = nextBoard
+    setBoard(nextBoard)
+    setCanUndo(true)
+    setCanRedo(redoHistoryRef.current.length > 0)
+    persistSavedGame(timerElapsedRef.current, { board: nextBoard })
   }
 
   function toggleCellLabel(index: number) {
@@ -1335,7 +1357,11 @@ function GameBoard({ game }: { game: BoardDefinition }) {
         <div className="board-canvas-shell">
           <div
             className="board-canvas"
-            style={{ aspectRatio: `${boardColumns(game)} / ${boardRows(game)}` }}
+            style={{
+              aspectRatio: `${boardColumns(game)} / ${boardRows(game)}`,
+              width: `min(100%, calc((100dvh - 135px) * ${boardColumns(game) / boardRows(game)} * 0.996))`,
+              height: 'auto',
+            }}
           >
             <img
               className="board-image"
@@ -1392,6 +1418,16 @@ function GameBoard({ game }: { game: BoardDefinition }) {
         >
           <span aria-hidden="true">↶</span>
           <small>Undo</small>
+        </button>
+        <button
+          type="button"
+          className="tool-button"
+          onClick={redoLastAction}
+          disabled={!canRedo}
+          title="Redo last undone action"
+        >
+          <span aria-hidden="true">↷</span>
+          <small>Redo</small>
         </button>
         <button
           type="button"
