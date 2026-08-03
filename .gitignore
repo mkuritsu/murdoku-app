@@ -27,3 +27,4 @@ dist-ssr
 /boards/*
 !/boards/types.ts
 /public/boards/
+/public/icons.svg
