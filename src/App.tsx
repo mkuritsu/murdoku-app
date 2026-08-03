@@ -24,7 +24,7 @@ import type {
   BoardDefinition,
   BoardPersonDefinition,
 } from '../boards/types'
-import { COLOR_POOL } from './game/colors'
+import { COLOR_POOL, PERSON_COLORS } from './game/colors'
 import './App.css'
 
 type Cell = {
@@ -217,7 +217,7 @@ function createPeople(board: BoardDefinition) {
   return board.people.map((person, index) => ({
     id: person.id,
     name: person.name,
-    color: colors[index % colors.length],
+    color: PERSON_COLORS[person.id] ?? colors[index % colors.length],
     image: person.image,
     avatar: avatarPath(person),
   }))
@@ -380,6 +380,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     )
     return savedGame.people.map((person) => ({
       ...person,
+      color: PERSON_COLORS[person.id] ?? person.color,
       avatar:
         person.avatar ?? avatarByPersonId.get(person.id) ?? person.image,
     }))

@@ -1,14 +1,20 @@
-export const COLOR_POOL = [
-  '#e4584f',
-  '#2b78c5',
-  '#168c78',
-  '#a04f9f',
-  '#d49125',
-  '#db6592',
-  '#5b8c58',
-  '#6d62bc',
-  '#c8652c',
-  '#20869a',
-  '#b34b64',
-  '#536578',
-] as const
+export const PERSON_COLORS: Readonly<Record<string, string>> = {
+  A: '#a55142',
+  B: '#348345',
+  C: '#5cabb3',
+  D: '#7384c1',
+  E: '#684980',
+  F: '#6c384a',
+  G: '#df774e',
+  H: '#4f57a0',
+  I: '#a3345f',
+  J: '#cec5b2',
+  K: '#8f94aa',
+  L: '#c0a6cc',
+  M: '#aa9d7e',
+  N: '#a09c5a',
+  O: '#484b4c',
+  V: '#f1c995',
+}
+
+export const COLOR_POOL = Object.values(PERSON_COLORS)

@@ -103,7 +103,16 @@ For an image source, record its dimensions with `file` or Pillow. Use the image-
 
 Do not add `/tmp` artifacts to the repository.
 
-If a solution PDF is supplied, render it separately at the same resolution. Locate each person's letter in the solution grid and record its zero-based row-major cell index (`row * size + column`). The solution PDF is an input for extraction only; do not ship the PDF or add a PDF reference to the app.
+If a solution PDF is supplied, render it separately at the same resolution. Locate each person's letter in the solution grid and record its zero-based row-major cell index (`row * size + column`). Also read the solid fill color of each person's solution marker, ignoring its darker outline, white letter, and shadows. The shared solution color map is currently:
+
+```text
+A #a55142   B #348345   C #5cabb3   D #7384c1
+E #684980   F #6c384a   G #df774e   H #4f57a0
+I #a3345f   J #cec5b2   K #8f94aa   L #c0a6cc
+M #aa9d7e   N #a09c5a   O #484b4c   V #f1c995
+```
+
+Use these exact colors for matching labels. If a new label is present or the solution PDF establishes a different color, update `PERSON_COLORS` in `src/game/colors.ts` rather than assigning random colors in the board file. The solution PDF is an input for extraction only; do not ship the PDF or add a PDF reference to the app.
 
 ### 2. Extract the board artwork
 
@@ -154,7 +163,8 @@ Create `boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-speci
 - combined suspect-card asset paths;
 - difficulty, optional note, and theme/status metadata;
 - unique storage key;
-- optional solution mapping from each person ID to its zero-based cell index.
+- optional solution mapping from each person ID to its zero-based cell index;
+- solution colors verified against `PERSON_COLORS` in `src/game/colors.ts`.
 
 Do not add board-specific conditionals, portrait paths, names, crop coordinates, solution logic, or PDF references to `src/App.tsx`. The generic page shows a `Check` button after every person is placed when `solution` is present.
 
@@ -177,6 +187,7 @@ Verify manually:
 - when a solution was supplied, placing every suspect reveals the `Check` button;
 - `Check` reports the correct result for the extracted solution and rejects an incorrect placement;
 - every extracted suspect card selects the expected person;
+- placed labels use the same colors as the corresponding markers in the solution PDF;
 - labels, crosses, person placement, undo, and localStorage work;
 - refreshing the new route retains its state;
 - another board's state is unaffected;
