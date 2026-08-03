@@ -1,6 +1,6 @@
 ---
 name: murdoku-board-generator
-description: Generate and register a playable Murdoku game board from a local PDF or image, optionally using a solution PDF. Extract the board artwork, object legends, and one combined suspect/clue image per person into local assets, then create the board-specific TypeScript definition required by the SPA.
+description: Generate a playable Murdoku game board from a local PDF or image, optionally using a solution PDF. Extract the board artwork, object legends, and one combined suspect/clue image per person into local assets, then create the board-specific TypeScript definition discovered automatically by the SPA.
 compatibility: Requires the repository's pnpm toolchain. PDF sources should have Poppler utilities (pdfinfo, pdftoppm, and pdftotext) available; image inspection can use Python/Pillow when available.
 ---
 
@@ -32,11 +32,11 @@ public/boards/<slug>/board.png
 public/boards/<slug>/objects-occupiable.png
 public/boards/<slug>/objects-non-occupiable.png
 public/boards/<slug>/people/<person-id>.png
-src/boards/<slug>.ts
-src/boards/index.ts
+boards/<slug>.ts
+boards/types.ts
 ```
 
-The definition must satisfy `BoardDefinition` from `src/boards/types.ts`:
+The definition must satisfy `BoardDefinition` from `boards/types.ts`:
 
 ```ts
 import type { BoardDefinition } from './types'
@@ -75,20 +75,7 @@ export const redBoard = {
 
 `image` is used only by the board library preview. `boardImage` is the extracted gameplay board and must contain only the board/grid artwork, not the complete PDF page. Each `people` entry supplies one combined extracted person image containing the portrait/name and clue. IDs are explicit source data; do not derive them from the array index. This supports special IDs such as `V` for Verônica.
 
-Register the new file in `src/boards/index.ts`:
-
-```ts
-import type { BoardDefinition } from './types'
-import { redBoard } from './red-board'
-import { greenBoard } from './green-board'
-
-export { redBoard, greenBoard }
-
-export const boardDefinitions: readonly BoardDefinition[] = [
-  greenBoard,
-  redBoard,
-]
-```
+No registry file is needed. The SPA discovers every `.ts` file directly inside the root `boards/` directory at build time and keeps only valid `BoardDefinition` exports. `boards/types.ts` is included in the glob but has no runtime board export, so it is ignored. An empty set of board definition files in `boards/` is also valid.
 
 Use a unique `storageKey`. Existing game state is keyed by it, so never reuse another board's key.
 
@@ -150,7 +137,7 @@ When the source has an ID/name mismatch, use the requested or printed label expl
 
 ### 5. Generate the board TypeScript file
 
-Create `src/boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-specific facts in this file:
+Create `boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-specific facts in this file:
 
 - title and subtitle;
 - preview, gameplay, and object-legend image paths;
@@ -163,9 +150,9 @@ Create `src/boards/<slug>.ts` with `satisfies BoardDefinition`. Keep all board-s
 
 Do not add board-specific conditionals, portrait paths, names, crop coordinates, solution logic, or PDF references to `src/App.tsx`. The generic page shows a `Check` button after every person is placed when `solution` is present.
 
-### 6. Register and verify
+### 6. Verify
 
-Update `src/boards/index.ts`, then run:
+Do not edit or create a board registry file. Vite discovers every TypeScript file directly inside `boards/` at build time, so adding or removing a board file automatically changes the available boards. Run:
 
 ```bash
 pnpm build
@@ -185,7 +172,8 @@ Verify manually:
 - labels, crosses, person placement, undo, and localStorage work;
 - refreshing the new route retains its state;
 - another board's state is unaffected;
-- there are no duplicate slugs or storage keys.
+- there are no duplicate slugs or storage keys;
+- no board registry file is required; an empty set of board definition files is valid.
 
 ## Important constraints
 

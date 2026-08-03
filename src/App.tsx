@@ -20,8 +20,7 @@ import {
   Routes,
   useParams,
 } from 'react-router-dom'
-import { boardDefinitions } from './boards'
-import type { BoardDefinition } from './boards/types'
+import type { BoardDefinition } from '../boards/types'
 import { COLOR_POOL } from './game/colors'
 import './App.css'
 
@@ -96,6 +95,78 @@ function difficultyRank(difficulty: string) {
   if (tone === 'expert') return 3
   return 4
 }
+
+type BoardModule = Record<string, unknown>
+
+const boardModules = import.meta.glob('../boards/*.ts', {
+  eager: true,
+}) as Record<string, BoardModule>
+
+function isBoardPersonDefinition(value: unknown) {
+  return (
+    isRecord(value) &&
+    typeof value.id === 'string' &&
+    typeof value.name === 'string' &&
+    typeof value.image === 'string'
+  )
+}
+
+function isBoardDefinition(value: unknown): value is BoardDefinition {
+  if (!isRecord(value)) return false
+  if (
+    typeof value.slug !== 'string' ||
+    typeof value.title !== 'string' ||
+    typeof value.subtitle !== 'string' ||
+    typeof value.image !== 'string' ||
+    typeof value.boardImage !== 'string' ||
+    typeof value.previewPosition !== 'string' ||
+    typeof value.size !== 'number' ||
+    typeof value.dimensions !== 'string' ||
+    typeof value.suspects !== 'number' ||
+    typeof value.difficulty !== 'string' ||
+    typeof value.status !== 'string' ||
+    typeof value.storageKey !== 'string'
+  ) {
+    return false
+  }
+  if (
+    value.theme !== 'green' &&
+    value.theme !== 'blue' &&
+    value.theme !== 'gold'
+  ) {
+    return false
+  }
+  if (!Array.isArray(value.people) || !value.people.every(isBoardPersonDefinition)) {
+    return false
+  }
+  if (
+    value.rows !== undefined &&
+    (typeof value.rows !== 'number' || value.rows <= 0)
+  ) {
+    return false
+  }
+  if (
+    value.columns !== undefined &&
+    (typeof value.columns !== 'number' || value.columns <= 0)
+  ) {
+    return false
+  }
+  if (
+    value.solution !== undefined &&
+    (!isRecord(value.solution) ||
+      !Object.values(value.solution).every(
+        (position) => typeof position === 'number',
+      ))
+  ) {
+    return false
+  }
+
+  return true
+}
+
+const boardDefinitions: readonly BoardDefinition[] = Object.values(boardModules)
+  .flatMap((module) => Object.values(module))
+  .filter(isBoardDefinition)
 
 const boardsByDifficulty = [...boardDefinitions].sort(
   (first, second) => difficultyRank(first.difficulty) - difficultyRank(second.difficulty),
@@ -2150,14 +2221,20 @@ function BoardLibrary() {
             </Link>
           )
           })}
-          {!showSolved &&
+          {boardsByDifficulty.length === 0 ? (
+            <div className="empty-board-library">
+              No case files are available yet.
+            </div>
+          ) : (
+            !showSolved &&
             boardsByDifficulty.every(
               (game) => completedBoards.has(game.slug) || game.solved === true,
             ) && (
               <div className="empty-board-library">
                 All available cases are solved.
               </div>
-            )}
+            )
+          )}
         </section>
       </main>
 
