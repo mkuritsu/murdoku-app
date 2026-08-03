@@ -650,7 +650,9 @@
 
 .suspect-card.active {
   border-color: var(--person-color);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--person-color) 30%, transparent), 2px 3px 0 rgba(71, 65, 62, 0.24);
+  outline: 2px solid var(--person-color);
+  outline-offset: 1px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--person-color) 58%, transparent), 2px 3px 0 rgba(71, 65, 62, 0.24);
 }
 
 .suspect-card:disabled {
@@ -980,7 +982,7 @@
 }
 
 .game-layout .suspect-list {
-  overflow: hidden;
+  overflow: visible;
 }
 
 .game-layout .suspect-card {

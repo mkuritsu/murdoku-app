@@ -1026,10 +1026,53 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     updateBoard(() => createBoard(boardRows(game), boardColumns(game)))
   }
 
-  function selectPerson(personId: string) {
-    setActivePersonId(personId)
-    persistSavedGame(timerElapsedRef.current, { activePersonId: personId })
-  }
+  const selectPerson = useCallback(
+    (personId: string) => {
+      setActivePersonId(personId)
+      persistSavedGame(timerElapsedRef.current, { activePersonId: personId })
+    },
+    [persistSavedGame],
+  )
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (
+        event.defaultPrevented ||
+        event.repeat ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey
+      ) {
+        return
+      }
+
+      const target = event.target
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        target instanceof HTMLSelectElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      ) {
+        return
+      }
+
+      const pressedKey = event.code.startsWith('Key')
+        ? event.code.slice(3).toUpperCase()
+        : event.key.length === 1
+          ? event.key.toUpperCase()
+          : ''
+      const person = people.find(
+        (candidate) => candidate.id.toUpperCase() === pressedKey,
+      )
+      if (!person || placedPeople.has(person.id)) return
+
+      event.preventDefault()
+      selectPerson(person.id)
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [people, placedPeople, selectPerson])
 
   function toggleSolved() {
     if (solved) {
