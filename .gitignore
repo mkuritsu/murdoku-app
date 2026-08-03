@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Local board definitions and generated artwork
+/boards/*
+!/boards/types.ts
+/public/boards/
