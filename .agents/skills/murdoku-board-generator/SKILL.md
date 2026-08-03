@@ -32,6 +32,7 @@ public/boards/<slug>/board.png
 public/boards/<slug>/objects-occupiable.png
 public/boards/<slug>/objects-non-occupiable.png
 public/boards/<slug>/people/<person-id>.png
+public/boards/<slug>/avatars/<person-id>.png
 boards/<slug>.ts
 boards/types.ts
 ```
@@ -46,6 +47,7 @@ const people = [
     id: 'A',
     name: 'Ana',
     image: '/boards/red-board/people/a.png',
+    avatar: '/boards/red-board/avatars/a.png',
   },
 ]
 
@@ -73,7 +75,7 @@ export const redBoard = {
 } satisfies BoardDefinition
 ```
 
-`image` is used only by the board library preview. `boardImage` is the extracted gameplay board and must contain only the board/grid artwork, not the complete PDF page. Each `people` entry supplies one combined extracted person image containing the portrait/name and clue. IDs are explicit source data; do not derive them from the array index. This supports special IDs such as `V` for Verônica.
+`image` is used only by the board library preview. `boardImage` is the extracted gameplay board and must contain only the board/grid artwork, not the complete PDF page. Each `people` entry supplies one combined extracted person image containing the portrait/name and clue, plus an `avatar` image containing only the portrait artwork for placed-person tokens. IDs are explicit source data; do not derive them from the array index. This supports special IDs such as `V` for Verônica.
 
 No registry file is needed. The SPA discovers every `.ts` file directly inside the root `boards/` directory at build time and keeps only valid `BoardDefinition` exports. `boards/types.ts` is included in the glob but has no runtime board export, so it is ignored. An empty set of board definition files in `boards/` is also valid.
 
@@ -123,7 +125,7 @@ If the source has an object legend, crop exactly two combined legend images: one
 
 If the source contains a `Note` or `Nota`, copy only its note text into the board definition's optional `note` field. The generic gameplay page renders it as a warning bubble above the suspect cards. Also set `difficulty` from the printed source value instead of guessing from the board theme.
 
-### 4. Extract combined people cards
+### 4. Extract people cards and avatars
 
 For each suspect/person, crop one combined image containing the portrait card, printed name, and clue bubble into:
 
@@ -131,7 +133,13 @@ For each suspect/person, crop one combined image containing the portrait card, p
 public/boards/<slug>/people/<id-lowercase>.png
 ```
 
-Do not create separate portrait and clue assets. The gameplay UI uses this one image as the complete clickable suspect card. Keep the crop readable at the size of a sidebar card, avoid neighboring people, and keep the `people` order identical to the source.
+Also crop only the portrait artwork inside the portrait frame, excluding the card border, name, and clue bubble, into:
+
+```text
+public/boards/<slug>/avatars/<id-lowercase>.png
+```
+
+Do not create separate portrait and clue assets. The gameplay UI uses the combined image as the clickable suspect card and the avatar image for placed-person tokens. Keep both crops readable, avoid neighboring people, and keep the `people` order identical to the source.
 
 When the source has an ID/name mismatch, use the requested or printed label explicitly. For example, Verônica can have `id: 'V'` even when she is the last item in the list.
 

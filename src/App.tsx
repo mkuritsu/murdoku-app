@@ -20,7 +20,10 @@ import {
   Routes,
   useParams,
 } from 'react-router-dom'
-import type { BoardDefinition } from '../boards/types'
+import type {
+  BoardDefinition,
+  BoardPersonDefinition,
+} from '../boards/types'
 import { COLOR_POOL } from './game/colors'
 import './App.css'
 
@@ -37,6 +40,11 @@ type Person = {
   name: string
   color: string
   image: string
+  avatar: string
+}
+
+type SavedPerson = Omit<Person, 'avatar'> & {
+  avatar?: string
 }
 
 type UndoSmoke = {
@@ -68,6 +76,18 @@ function changedCellIndexes(currentBoard: Cell[], nextBoard: Cell[]) {
 
 const HOLD_DURATION = 1050
 const HOLD_CIRCLE_DELAY = 200
+const avatarImageCache = new Map<string, HTMLImageElement>()
+
+function getAvatarImage(source: string) {
+  const cachedImage = avatarImageCache.get(source)
+  if (cachedImage) return cachedImage
+
+  const image = new Image()
+  image.src = source
+  avatarImageCache.set(source, image)
+  return image
+}
+
 function difficultyTone(difficulty: string) {
   const normalized = difficulty
     .toLowerCase()
@@ -107,7 +127,8 @@ function isBoardPersonDefinition(value: unknown) {
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
-    typeof value.image === 'string'
+    typeof value.image === 'string' &&
+    (value.avatar === undefined || typeof value.avatar === 'string')
   )
 }
 
@@ -186,6 +207,10 @@ function shuffle<T>(items: readonly T[]) {
   return shuffled
 }
 
+function avatarPath(person: BoardPersonDefinition) {
+  return person.avatar ?? person.image.replace('/people/', '/avatars/')
+}
+
 function createPeople(board: BoardDefinition) {
   const colors = shuffle(COLOR_POOL)
 
@@ -194,6 +219,7 @@ function createPeople(board: BoardDefinition) {
     name: person.name,
     color: colors[index % colors.length],
     image: person.image,
+    avatar: avatarPath(person),
   }))
 }
 
@@ -231,7 +257,7 @@ function createBoard(rows: number, columns = rows) {
 }
 
 type SavedGame = {
-  people: Person[]
+  people: SavedPerson[]
   activePersonId: string | null
   board: Cell[]
   solved: boolean
@@ -260,13 +286,14 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
-function isPerson(value: unknown): value is Person {
+function isPerson(value: unknown): value is SavedPerson {
   return (
     isRecord(value) &&
     typeof value.id === 'string' &&
     typeof value.name === 'string' &&
     typeof value.color === 'string' &&
-    typeof value.image === 'string'
+    typeof value.image === 'string' &&
+    (value.avatar === undefined || typeof value.avatar === 'string')
   )
 }
 
@@ -345,9 +372,18 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const [savedGame] = useState<SavedGame | null>(() =>
     readSavedGame(game.storageKey, boardCellCount(game)),
   )
-  const [people] = useState<Person[]>(
-    () => savedGame?.people ?? createPeople(game),
-  )
+  const [people] = useState<Person[]>(() => {
+    if (!savedGame) return createPeople(game)
+
+    const avatarByPersonId = new Map(
+      game.people.map((person) => [person.id, avatarPath(person)]),
+    )
+    return savedGame.people.map((person) => ({
+      ...person,
+      avatar:
+        person.avatar ?? avatarByPersonId.get(person.id) ?? person.image,
+    }))
+  })
   const [activePersonId, setActivePersonId] = useState<string | null>(
     () => savedGame?.activePersonId ?? 'A',
   )
@@ -1218,6 +1254,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       return `rgba(${red}, ${green}, ${blue}, ${alpha})`
     }
 
+    const avatarImages = new Map(
+      people.map((person) => [person.id, getAvatarImage(person.avatar)]),
+    )
+
     const draw = (now = performance.now()) => {
       const rect = canvas.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) return
@@ -1244,6 +1284,107 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       const easedProgress =
         1 - Math.pow(1 - labelAnimationProgress, 3)
       const previewAffectedSet = new Set(previewAffectedIndexes)
+
+      const drawPersonToken = (
+        person: Person,
+        tileX: number,
+        tileY: number,
+      ) => {
+        const tokenSize = Math.min(tileWidth * 0.88, tileHeight * 0.88)
+        const tokenX = tileX + (tileWidth - tokenSize) / 2
+        const tokenY = tileY + (tileHeight - tokenSize) / 2
+        const avatarImage = avatarImages.get(person.id)
+
+        context.save()
+        drawRoundedRect(
+          context,
+          tokenX,
+          tokenY,
+          tokenSize,
+          tokenSize,
+          Math.max(4, tokenSize * 0.22),
+        )
+        context.fillStyle = person.color
+        context.shadowColor = 'rgba(20, 43, 44, 0.3)'
+        context.shadowBlur = 6
+        context.shadowOffsetY = 2
+        context.fill()
+        context.shadowColor = 'transparent'
+        context.shadowBlur = 0
+        context.shadowOffsetY = 0
+
+        if (avatarImage?.complete && avatarImage.naturalWidth > 0) {
+          const sourceSize = Math.min(
+            avatarImage.naturalWidth,
+            avatarImage.naturalHeight,
+          )
+          const sourceX = (avatarImage.naturalWidth - sourceSize) / 2
+          const sourceY = (avatarImage.naturalHeight - sourceSize) / 2
+          context.save()
+          drawRoundedRect(
+            context,
+            tokenX,
+            tokenY,
+            tokenSize,
+            tokenSize,
+            Math.max(4, tokenSize * 0.22),
+          )
+          context.clip()
+          context.drawImage(
+            avatarImage,
+            sourceX,
+            sourceY,
+            sourceSize,
+            sourceSize,
+            tokenX,
+            tokenY,
+            tokenSize,
+            tokenSize,
+          )
+          context.restore()
+        } else {
+          context.fillStyle = '#fff'
+          context.font = `900 ${Math.max(8, tokenSize * 0.48)}px Inter, sans-serif`
+          context.textAlign = 'center'
+          context.textBaseline = 'middle'
+          context.fillText(person.id, tileX + tileWidth / 2, tileY + tileHeight / 2)
+        }
+
+        drawRoundedRect(
+          context,
+          tokenX,
+          tokenY,
+          tokenSize,
+          tokenSize,
+          Math.max(4, tokenSize * 0.22),
+        )
+        context.strokeStyle = '#fff'
+        context.lineWidth = 2
+        context.stroke()
+
+        const badgeSize = Math.max(9, tokenSize * 0.38)
+        const badgeCenterX = tokenX + tokenSize - badgeSize * 0.18
+        const badgeCenterY = tokenY + badgeSize * 0.18
+        context.fillStyle = person.color
+        context.shadowColor = 'rgba(20, 43, 44, 0.35)'
+        context.shadowBlur = 3
+        context.shadowOffsetY = 1
+        context.beginPath()
+        context.arc(badgeCenterX, badgeCenterY, badgeSize / 2, 0, Math.PI * 2)
+        context.fill()
+        context.shadowColor = 'transparent'
+        context.shadowBlur = 0
+        context.shadowOffsetY = 0
+        context.strokeStyle = '#fff'
+        context.lineWidth = Math.max(1, badgeSize * 0.13)
+        context.stroke()
+        context.fillStyle = '#fff'
+        context.font = `900 ${Math.max(5, badgeSize * 0.52)}px Inter, sans-serif`
+        context.textAlign = 'center'
+        context.textBaseline = 'middle'
+        context.fillText(person.id, badgeCenterX, badgeCenterY + 0.5)
+        context.restore()
+      }
 
       const drawUndoPreviewCell = (cell: Cell, index: number) => {
         const row = Math.floor(index / columns)
@@ -1274,29 +1415,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           context.lineCap = 'butt'
         } else if (cell.personId !== null) {
           const person = personById.get(cell.personId)
-          if (person) {
-            const tokenSize = Math.min(tileWidth * 0.68, tileHeight * 0.68, 27)
-            const tokenX = tileX + (tileWidth - tokenSize) / 2
-            const tokenY = tileY + (tileHeight - tokenSize) / 2
-            drawRoundedRect(
-              context,
-              tokenX,
-              tokenY,
-              tokenSize,
-              tokenSize,
-              Math.max(4, tokenSize * 0.22),
-            )
-            context.fillStyle = person.color
-            context.fill()
-            context.strokeStyle = '#fff'
-            context.lineWidth = 2
-            context.stroke()
-            context.fillStyle = '#fff'
-            context.font = `900 ${Math.max(8, tokenSize * 0.48)}px Inter, sans-serif`
-            context.textAlign = 'center'
-            context.textBaseline = 'middle'
-            context.fillText(person.id, tileX + tileWidth / 2, tileY + tileHeight / 2)
-          }
+          if (person) drawPersonToken(person, tileX, tileY)
         } else {
           const labels = cell.labels
             .map((id) => personById.get(id))
@@ -1410,35 +1529,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           context.lineCap = 'butt'
         } else if (cell.personId !== null) {
           const person = personById.get(cell.personId)
-          if (person) {
-            const tokenSize = Math.min(tileWidth * 0.68, tileHeight * 0.68, 27)
-            const tokenX = tileX + (tileWidth - tokenSize) / 2
-            const tokenY = tileY + (tileHeight - tokenSize) / 2
-            drawRoundedRect(
-              context,
-              tokenX,
-              tokenY,
-              tokenSize,
-              tokenSize,
-              Math.max(4, tokenSize * 0.22),
-            )
-            context.fillStyle = person.color
-            context.shadowColor = 'rgba(20, 43, 44, 0.3)'
-            context.shadowBlur = 6
-            context.shadowOffsetY = 2
-            context.fill()
-            context.shadowColor = 'transparent'
-            context.shadowBlur = 0
-            context.shadowOffsetY = 0
-            context.strokeStyle = '#fff'
-            context.lineWidth = 2
-            context.stroke()
-            context.fillStyle = '#fff'
-            context.font = `900 ${Math.max(8, tokenSize * 0.48)}px Inter, sans-serif`
-            context.textAlign = 'center'
-            context.textBaseline = 'middle'
-            context.fillText(person.id, tileX + tileWidth / 2, tileY + tileHeight / 2)
-          }
+          if (person) drawPersonToken(person, tileX, tileY)
         } else {
           const labels = cell.labels
             .map((id) => personById.get(id))
@@ -1640,6 +1731,11 @@ function GameBoard({ game }: { game: BoardDefinition }) {
 
     let isActive = true
     let animationFrame: number | null = null
+    const avatarImageSet = new Set(avatarImages.values())
+    const redrawOnAvatarLoad = () => draw(performance.now())
+    avatarImageSet.forEach((image) =>
+      image.addEventListener('load', redrawOnAvatarLoad),
+    )
     draw(performance.now())
     if (undoSmoke !== null) {
       const smokeAnimation = undoSmoke
@@ -1662,6 +1758,9 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     return () => {
       isActive = false
       if (animationFrame !== null) cancelAnimationFrame(animationFrame)
+      avatarImageSet.forEach((image) =>
+        image.removeEventListener('load', redrawOnAvatarLoad),
+      )
       observer.disconnect()
     }
   }, [

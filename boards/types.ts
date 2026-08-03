@@ -4,6 +4,7 @@ export type BoardPersonDefinition = {
   id: string
   name: string
   image: string
+  avatar?: string
 }
 
 export type BoardSolution = Readonly<Record<string, number>>
