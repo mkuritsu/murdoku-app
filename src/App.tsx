@@ -40,6 +40,33 @@ type Person = {
   image: string
 }
 
+type UndoSmoke = {
+  indexes: number[]
+  startedAt: number
+  id: number
+}
+
+function cellsEqual(first: Cell, second: Cell) {
+  return (
+    first.crossed === second.crossed &&
+    first.manualCrossed === second.manualCrossed &&
+    first.personId === second.personId &&
+    first.labels.length === second.labels.length &&
+    first.labels.every((label, index) => label === second.labels[index]) &&
+    first.lockedByPerson.length === second.lockedByPerson.length &&
+    first.lockedByPerson.every(
+      (personId, index) => personId === second.lockedByPerson[index],
+    )
+  )
+}
+
+function changedCellIndexes(currentBoard: Cell[], nextBoard: Cell[]) {
+  return nextBoard.reduce<number[]>((indexes, cell, index) => {
+    if (!cellsEqual(currentBoard[index], cell)) indexes.push(index)
+    return indexes
+  }, [])
+}
+
 const HOLD_DURATION = 1050
 const HOLD_CIRCLE_DELAY = 200
 function difficultyTone(difficulty: string) {
@@ -49,11 +76,30 @@ function difficultyTone(difficulty: string) {
     .replace(/[\u0300-\u036f]/g, '')
 
   if (normalized.includes('facil')) return 'easy'
-  if (normalized.includes('medio') || normalized.includes('medium')) return 'medium'
+  if (
+    normalized.includes('medio') ||
+    normalized.includes('media') ||
+    normalized.includes('medium')
+  ) {
+    return 'medium'
+  }
   if (normalized.includes('dificil') || normalized.includes('hard')) return 'hard'
   if (normalized.includes('especialista') || normalized.includes('expert')) return 'expert'
   return 'default'
 }
+
+function difficultyRank(difficulty: string) {
+  const tone = difficultyTone(difficulty)
+  if (tone === 'easy') return 0
+  if (tone === 'medium') return 1
+  if (tone === 'hard') return 2
+  if (tone === 'expert') return 3
+  return 4
+}
+
+const boardsByDifficulty = [...boardDefinitions].sort(
+  (first, second) => difficultyRank(first.difficulty) - difficultyRank(second.difficulty),
+)
 
 function shuffle<T>(items: readonly T[]) {
   const shuffled = [...items]
@@ -255,6 +301,9 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   const redoHistoryRef = useRef<Cell[][]>([])
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)
+  const [previewAction, setPreviewAction] = useState<'undo' | 'redo' | null>(null)
+  const [undoSmoke, setUndoSmoke] = useState<UndoSmoke | null>(null)
+  const undoSmokeIdRef = useRef(0)
   const [holdIndex, setHoldIndex] = useState<number | null>(null)
   const [holdProgress, setHoldProgress] = useState(0)
   const [, setIsDragging] = useState(false)
@@ -301,6 +350,18 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       ),
     [board],
   )
+  const previewBoard =
+    previewAction === 'undo' && canUndo
+      ? historyRef.current.at(-1) ?? null
+      : previewAction === 'redo' && canRedo
+        ? redoHistoryRef.current.at(-1) ?? null
+        : null
+  const previewAffectedIndexes = useMemo(
+    () =>
+      previewBoard === null ? [] : changedCellIndexes(board, previewBoard),
+    [board, previewBoard],
+  )
+  const isUndoPreview = previewAction === 'undo' && previewBoard !== null
   const persistSavedGame = useCallback(
     (duration = timerElapsedRef.current, overrides: Partial<SavedGame> = {}) => {
       try {
@@ -538,6 +599,16 @@ function GameBoard({ game }: { game: BoardDefinition }) {
   function undoLastAction() {
     const previousBoard = historyRef.current.at(-1)
     if (!previousBoard) return
+
+    const affectedIndexes = changedCellIndexes(boardRef.current, previousBoard)
+    if (affectedIndexes.length > 0) {
+      undoSmokeIdRef.current += 1
+      setUndoSmoke({
+        indexes: affectedIndexes,
+        startedAt: performance.now(),
+        id: undoSmokeIdRef.current,
+      })
+    }
 
     redoHistoryRef.current = [
       ...redoHistoryRef.current,
@@ -1033,7 +1104,7 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       return `rgba(${red}, ${green}, ${blue}, ${alpha})`
     }
 
-    const draw = () => {
+    const draw = (now = performance.now()) => {
       const rect = canvas.getBoundingClientRect()
       if (rect.width === 0 || rect.height === 0) return
 
@@ -1058,6 +1129,113 @@ function GameBoard({ game }: { game: BoardDefinition }) {
       const transition = labelTransitionRef.current
       const easedProgress =
         1 - Math.pow(1 - labelAnimationProgress, 3)
+      const previewAffectedSet = new Set(previewAffectedIndexes)
+
+      const drawUndoPreviewCell = (cell: Cell, index: number) => {
+        const row = Math.floor(index / columns)
+        const column = index % columns
+        const tileX = column * tileWidth
+        const tileY = row * tileHeight
+
+        context.save()
+        context.globalAlpha = 0.5
+
+        if (cell.crossed) {
+          context.strokeStyle = '#7d3832'
+          context.lineWidth = Math.max(4, Math.min(7, tileWidth * 0.11))
+          context.lineCap = 'round'
+          const crossPadding = 2 + context.lineWidth / 2
+          context.beginPath()
+          context.moveTo(tileX + crossPadding, tileY + crossPadding)
+          context.lineTo(
+            tileX + tileWidth - crossPadding,
+            tileY + tileHeight - crossPadding,
+          )
+          context.moveTo(
+            tileX + tileWidth - crossPadding,
+            tileY + crossPadding,
+          )
+          context.lineTo(tileX + crossPadding, tileY + tileHeight - crossPadding)
+          context.stroke()
+          context.lineCap = 'butt'
+        } else if (cell.personId !== null) {
+          const person = personById.get(cell.personId)
+          if (person) {
+            const tokenSize = Math.min(tileWidth * 0.68, tileHeight * 0.68, 27)
+            const tokenX = tileX + (tileWidth - tokenSize) / 2
+            const tokenY = tileY + (tileHeight - tokenSize) / 2
+            drawRoundedRect(
+              context,
+              tokenX,
+              tokenY,
+              tokenSize,
+              tokenSize,
+              Math.max(4, tokenSize * 0.22),
+            )
+            context.fillStyle = person.color
+            context.fill()
+            context.strokeStyle = '#fff'
+            context.lineWidth = 2
+            context.stroke()
+            context.fillStyle = '#fff'
+            context.font = `900 ${Math.max(8, tokenSize * 0.48)}px Inter, sans-serif`
+            context.textAlign = 'center'
+            context.textBaseline = 'middle'
+            context.fillText(person.id, tileX + tileWidth / 2, tileY + tileHeight / 2)
+          }
+        } else {
+          const labels = cell.labels
+            .map((id) => personById.get(id))
+            .filter((person): person is Person => person !== undefined)
+          const labelColumns = labels.length >= 10 ? 4 : labels.length >= 5 ? 3 : 2
+          const labelRows = Math.max(1, Math.ceil(labels.length / labelColumns))
+          const gap = Math.max(1, Math.min(2, tileWidth * 0.02))
+          const gridWidth = tileWidth - 4
+          const gridHeight = tileHeight - 4
+          const slotWidth =
+            (gridWidth - gap * (labelColumns - 1)) / labelColumns
+          const slotHeight =
+            (gridHeight - gap * (labelRows - 1)) / labelRows
+          const labelSize = Math.min(28, slotWidth * 0.7, slotHeight * 0.7)
+
+          labels.forEach((person, labelIndex) => {
+            const labelColumn = labelIndex % labelColumns
+            const labelRow = Math.floor(labelIndex / labelColumns)
+            const size = labelSize
+            const centerX =
+              tileX +
+              2 +
+              labelColumn * (slotWidth + gap) +
+              slotWidth / 2
+            const centerY =
+              tileY +
+              2 +
+              labelRow * (slotHeight + gap) +
+              slotHeight / 2
+
+            drawRoundedRect(
+              context,
+              centerX - size / 2,
+              centerY - size / 2,
+              size,
+              size,
+              Math.max(3, size * 0.18),
+            )
+            context.fillStyle = 'rgba(255, 255, 255, 0.95)'
+            context.fill()
+            context.strokeStyle = person.color
+            context.lineWidth = 2
+            context.stroke()
+            context.fillStyle = person.color
+            context.font = `900 ${Math.max(7, size * 0.5)}px Inter, sans-serif`
+            context.textAlign = 'center'
+            context.textBaseline = 'middle'
+            context.fillText(person.id, centerX, centerY)
+          })
+        }
+
+        context.restore()
+      }
 
       board.forEach((cell, index) => {
         const row = Math.floor(index / columns)
@@ -1070,6 +1248,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
             cell.personId === activePerson.id)
         const isHovered = hoveredIndex === index
         const isLocked = cell.lockedByPerson.length > 0
+        const isPreviewAffected = previewAffectedSet.has(index)
+
+        context.save()
+        if (isPreviewAffected) context.globalAlpha = 0.42
 
         if (cell.labels.length > 0 && !cell.crossed) {
           context.fillStyle = 'rgba(255, 253, 246, 0.14)'
@@ -1240,13 +1422,134 @@ function GameBoard({ game }: { game: BoardDefinition }) {
           context.arc(centerX, centerY, Math.max(2, radius - 4), 0, Math.PI * 2)
           context.fill()
         }
+
+        context.restore()
       })
+
+      if (previewBoard !== null) {
+        previewAffectedIndexes.forEach((index) => {
+          const row = Math.floor(index / columns)
+          const column = index % columns
+          const tileX = column * tileWidth
+          const tileY = row * tileHeight
+
+          context.fillStyle = isUndoPreview
+            ? 'rgba(207, 54, 48, 0.3)'
+            : 'rgba(63, 155, 91, 0.3)'
+          context.fillRect(tileX, tileY, tileWidth, tileHeight)
+          context.strokeStyle = isUndoPreview
+            ? 'rgba(182, 43, 37, 0.96)'
+            : 'rgba(43, 124, 70, 0.96)'
+          context.lineWidth = Math.max(2, Math.min(4, tileWidth * 0.07))
+          context.strokeRect(
+            tileX + context.lineWidth / 2,
+            tileY + context.lineWidth / 2,
+            tileWidth - context.lineWidth,
+            tileHeight - context.lineWidth,
+          )
+
+          const previewCell = previewBoard[index]
+          if (previewCell) drawUndoPreviewCell(previewCell, index)
+        })
+      }
+
+      if (undoSmoke !== null) {
+        const progress = Math.min(
+          1,
+          Math.max(0, (now - undoSmoke.startedAt) / 720),
+        )
+        undoSmoke.indexes.forEach((index) => {
+          const row = Math.floor(index / columns)
+          const column = index % columns
+          const centerX = column * tileWidth + tileWidth / 2
+          const centerY = row * tileHeight + tileHeight / 2
+          const baseRadius = Math.min(tileWidth, tileHeight) * 0.13
+          const puffShape = [
+            { x: -0.2, y: 0.13, scale: 0.72 },
+            { x: 0, y: 0.16, scale: 0.9 },
+            { x: 0.2, y: 0.1, scale: 0.72 },
+            { x: -0.11, y: -0.03, scale: 0.86 },
+            { x: 0.1, y: -0.06, scale: 0.88 },
+            { x: 0, y: -0.25, scale: 0.64 },
+          ]
+
+          context.lineJoin = 'round'
+          puffShape.forEach((puff, puffIndex) => {
+            const puffStart = puffIndex * 0.065
+            const puffProgress = Math.min(
+              1,
+              Math.max(0, (progress - puffStart) / (1 - puffStart)),
+            )
+            if (puffProgress === 0) return
+
+            const popProgress = 1 - Math.pow(1 - puffProgress, 3)
+            const angle = index * 0.71 + puffIndex * 1.83
+            const wobble = Math.sin(angle + progress * 5) * tileWidth * 0.025
+            const puffX = centerX + puff.x * tileWidth + wobble
+            const puffY =
+              centerY +
+              puff.y * tileHeight -
+              popProgress * tileHeight * (0.2 + puffIndex * 0.012)
+            const radius = baseRadius * puff.scale * (0.55 + popProgress * 0.9)
+            const alpha = (1 - progress) * 0.82
+
+            context.fillStyle = `rgba(255, 246, 216, ${alpha})`
+            context.strokeStyle = `rgba(62, 57, 50, ${alpha * 0.72})`
+            context.lineWidth = Math.max(1.5, Math.min(3, tileWidth * 0.045))
+            context.beginPath()
+            context.arc(puffX, puffY, radius, 0, Math.PI * 2)
+            context.fill()
+            context.stroke()
+          })
+
+          const dotProgress = Math.min(1, progress * 1.8)
+          if (dotProgress > 0) {
+            const dotAlpha = (1 - progress) * 0.7
+            context.fillStyle = `rgba(62, 57, 50, ${dotAlpha})`
+            ;[-0.2, 0.2].forEach((offset, dotIndex) => {
+              const dotRadius = Math.max(1.2, baseRadius * 0.24 * dotProgress)
+              const dotX =
+                centerX +
+                offset * tileWidth +
+                Math.sin(index + dotIndex) * tileWidth * 0.02
+              const dotY =
+                centerY + tileHeight * 0.22 -
+                dotProgress * tileHeight * (0.16 + dotIndex * 0.04)
+              context.beginPath()
+              context.arc(dotX, dotY, dotRadius, 0, Math.PI * 2)
+              context.fill()
+            })
+          }
+        })
+      }
     }
 
-    draw()
-    const observer = new ResizeObserver(draw)
+    let isActive = true
+    let animationFrame: number | null = null
+    draw(performance.now())
+    if (undoSmoke !== null) {
+      const smokeAnimation = undoSmoke
+      const animateSmoke = (now: number) => {
+        if (!isActive) return
+        draw(now)
+        if (now - smokeAnimation.startedAt < 720) {
+          animationFrame = requestAnimationFrame(animateSmoke)
+        } else {
+          setUndoSmoke((currentSmoke) =>
+            currentSmoke?.id === smokeAnimation.id ? null : currentSmoke,
+          )
+        }
+      }
+      animationFrame = requestAnimationFrame(animateSmoke)
+    }
+
+    const observer = new ResizeObserver(() => draw(performance.now()))
     observer.observe(canvas)
-    return () => observer.disconnect()
+    return () => {
+      isActive = false
+      if (animationFrame !== null) cancelAnimationFrame(animationFrame)
+      observer.disconnect()
+    }
   }, [
     activePerson,
     board,
@@ -1256,6 +1559,10 @@ function GameBoard({ game }: { game: BoardDefinition }) {
     hoveredIndex,
     labelAnimationProgress,
     people,
+    isUndoPreview,
+    previewAffectedIndexes,
+    previewBoard,
+    undoSmoke,
   ])
 
   return (
@@ -1418,8 +1725,12 @@ function GameBoard({ game }: { game: BoardDefinition }) {
         </button>
         <button
           type="button"
-          className="tool-button"
+          className={`tool-button undo-tool ${previewAction === 'undo' ? 'previewing' : ''}`.trim()}
           onClick={undoLastAction}
+          onMouseEnter={() => setPreviewAction('undo')}
+          onMouseLeave={() => setPreviewAction(null)}
+          onFocus={() => setPreviewAction('undo')}
+          onBlur={() => setPreviewAction(null)}
           disabled={!canUndo}
           title="Undo last action"
         >
@@ -1428,8 +1739,12 @@ function GameBoard({ game }: { game: BoardDefinition }) {
         </button>
         <button
           type="button"
-          className="tool-button"
+          className={`tool-button redo-tool ${previewAction === 'redo' ? 'previewing' : ''}`.trim()}
           onClick={redoLastAction}
+          onMouseEnter={() => setPreviewAction('redo')}
+          onMouseLeave={() => setPreviewAction(null)}
+          onFocus={() => setPreviewAction('redo')}
+          onBlur={() => setPreviewAction(null)}
           disabled={!canRedo}
           title="Redo last undone action"
         >
@@ -1723,7 +2038,7 @@ function BoardLibrary() {
           className={`board-library ${libraryReady ? 'library-ready' : ''}`.trim()}
           aria-label="Game boards"
         >
-          {boardDefinitions.map((game, index) => {
+          {boardsByDifficulty.map((game, index) => {
             const savedGame = completedBoards.get(game.slug)
             const isSolved = savedGame !== undefined || game.solved === true
             const isFilteredOut = !showSolved && isSolved
@@ -1793,7 +2108,7 @@ function BoardLibrary() {
           )
           })}
           {!showSolved &&
-            boardDefinitions.every(
+            boardsByDifficulty.every(
               (game) => completedBoards.has(game.slug) || game.solved === true,
             ) && (
               <div className="empty-board-library">

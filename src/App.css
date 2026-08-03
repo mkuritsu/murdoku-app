@@ -856,6 +856,20 @@
   transform: translateY(-2px);
 }
 
+.undo-tool.previewing:not(:disabled) {
+  color: #9d3028;
+  background: #ffe3de;
+  border-color: #c74b40;
+  box-shadow: 0 0 0 3px rgba(199, 75, 64, 0.16), 2px 3px 0 rgba(71, 65, 62, 0.14);
+}
+
+.redo-tool.previewing:not(:disabled) {
+  color: #2c7d47;
+  background: #e1f3e4;
+  border-color: #4d9d61;
+  box-shadow: 0 0 0 3px rgba(77, 157, 97, 0.16), 2px 3px 0 rgba(71, 65, 62, 0.14);
+}
+
 .tool-button:disabled {
   cursor: not-allowed;
   opacity: 0.42;
